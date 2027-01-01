@@ -4,5 +4,5 @@
 #if PINFIND
 #define OG_RT_MINOR 99           /* pin finder test build */
 #else
-#define OG_RT_MINOR 12
+#define OG_RT_MINOR 14
 #endif

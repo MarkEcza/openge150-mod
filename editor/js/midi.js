@@ -228,6 +228,33 @@ export class Ge150 {
   setPedalMode(on) { return this.request(0x11, [0, 0, on ? 1 : 0], 1000); }
   resetPedal() { return this.request(0x11, [1, 0, 0], 1000); }
 
+  /** The memory chip where Mooer's firmware keeps its presets and settings can be read (UI firmware v0.29). OpenGE150 never writes to it. */
+  get canMemory() { const v = this.version; return !!v && (v.major > 0 || v.minor >= 29); }
+  async _mem(op, addr = 0) {
+    const get = () => this.request(0x35, enc7(Uint8Array.from([op, addr & 255, (addr >> 8) & 255, (addr >> 16) & 255, addr >>> 24])), 2500), r = await get().catch(get);      // only reads, so one retry is safe
+    if (r[4] !== 0x75) throw new DeviceError('This pedal cannot read the old settings yet. It needs UI firmware v0.29.');
+    const d = dec7(r.subarray(5, r.length - 1));
+    if (d[0] !== 0 || d.length !== [4, 257, 5][op]) throw new DeviceError('Unexpected response while reading the old settings');
+    return d.subarray(1);
+  }
+  /** Reads the whole chip. Every 4 KB are compared with a checksum that the pedal makes from a second reading. Returns { data, used } (used: bytes that are not blank). */
+  async mooerMemory(progress = () => {}) {
+    const SEC = 4096, id = await this._mem(0), cap = id[2];
+    if (id.every((b) => b === 255) || id.every((b) => b === 0) || cap < 0x10 || cap > 0x18) throw new DeviceError('The memory chip with the old settings does not answer.');
+    const data = new Uint8Array(1 << cap).fill(255), blank = crc32(data.subarray(0, SEC)); let used = 0;
+    const sum = async (a) => { const c = await this._mem(2, a); return (c[0] | (c[1] << 8) | (c[2] << 16) | (c[3] << 24)) >>> 0; };
+    for (let a = 0; a < data.length; a += SEC) {
+      const want = await sum(a);
+      for (let t = 0; want !== blank; t++) {
+        for (let o = 0; o < SEC; o += 256) data.set(await this._mem(1, a + o), a + o);
+        if (crc32(data.subarray(a, a + SEC)) === want) { used += SEC; break; }
+        if (t) throw new DeviceError('Reading the old settings gave different results twice. Nothing was saved.');
+      }
+      progress((a + SEC) / data.length);
+    }
+    return { data, used };
+  }
+
   /** FD-Rahmen an den RT. Liefert {status, data}. */
   async rt(cmd, payload = [], timeout = 4000) {
     // up to 3 attempts on timeout/corrupt reply (never repeat INSTALL)

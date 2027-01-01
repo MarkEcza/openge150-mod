@@ -15,6 +15,7 @@ void PendSV_Handler(void)    __attribute__((weak, alias("Default_Handler")));
 void LPUART5_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
 void USB1_IRQHandler(void)   __attribute__((weak, alias("Default_Handler")));
 void SysTick_Handler(void)   __attribute__((weak, alias("Default_Handler")));
+void WDOG1_IRQHandler(void)  __attribute__((weak, alias("Default_Handler")));
 void Reset_Handler(void);
 
 #define NUM_IRQ 160
@@ -32,6 +33,7 @@ const vec_t vector_table[16 + NUM_IRQ] = {
     [16 + 24] = LPUART5_IRQHandler,
     [16 + 56] = SAI1_IRQHandler,
     [16 + 57] = SAI2_IRQHandler,
+    [16 + 92] = WDOG1_IRQHandler,
     [16 + 113] = USB1_IRQHandler,
 };
 

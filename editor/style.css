@@ -77,7 +77,7 @@ progress { width:220px; height:10px; accent-color:var(--ink); }
 .side-actions { padding:8px; border-top:1px solid var(--line); } .side-actions button { width:100%; } .side-actions p { margin-bottom:6px; } .side-actions p:empty { display:none; }
 .preset-head { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px; } .preset-head h1 { margin-left:6px; } .cur-lbl { color:var(--dim); font-weight:400; font-variant-numeric:tabular-nums; margin-right:3px; }
 .step-btn { font-size:16px; line-height:1; width:28px; padding:0; } .icon-btn { background:none; border:0; padding:0 6px; color:var(--dim); } .dirty-tag { color:var(--warn); font-size:12px; } .head-actions { margin-left:auto; display:flex; gap:6px; } #presetToggle { display:none; }
-.btn-group { display:flex; } .btn-group button + button { margin-left:-1px; } #compare { min-width:98px; } #compare[aria-pressed=true] { background:var(--on); border-color:var(--ink); }
+a.btn { display:inline-block; border:1px solid var(--edge); border-radius:2px; background:var(--panel); color:var(--fg); padding:3px 10px; min-height:28px; box-sizing:border-box; text-decoration:none; } a.btn:hover { text-decoration:underline; } .btn-group { display:flex; } .btn-group button + button { margin-left:-1px; } #compare { min-width:98px; } #compare[aria-pressed=true] { background:var(--on); border-color:var(--ink); }
 .try-bar { display:grid; gap:5px; margin-bottom:8px; padding:8px; background:#fbe7b6; border:1px solid var(--edge); }
 .toast { position:fixed; left:50%; bottom:40px; transform:translateX(-50%); z-index:30; display:flex; align-items:center; gap:12px; max-width:min(620px, calc(100vw - 24px)); padding:8px 12px; background:var(--ink); color:var(--paper); } .toast button { flex:none; }
 
@@ -144,7 +144,7 @@ progress { width:220px; height:10px; accent-color:var(--ink); }
 
 /* ---- start screen ---- */
 .start { max-width:900px; padding:14px 6px; } .start h1 { font-size:24px; margin-bottom:16px; }
-.way { display:grid; grid-template-columns:320px minmax(0, 1fr); gap:6px 26px; align-items:start; padding-bottom:22px; } .way img { width:320px; max-width:100%; height:auto; border:1px solid var(--ink); } .way button { margin:6px 0 10px; min-height:34px; padding:4px 16px; }
+.way { display:grid; grid-template-columns:320px minmax(0, 1fr); gap:6px 26px; align-items:start; padding-bottom:22px; } .way img { width:320px; max-width:100%; height:auto; border:1px solid var(--ink); } .way h2 { margin:0 0 4px; } .way button + h2 { margin-top:14px; } .way button { margin:6px 0 10px; min-height:34px; padding:4px 16px; }
 .start-row { display:grid; grid-template-columns:320px minmax(0, 1fr); gap:6px 26px; border-top:1px solid var(--line); padding:14px 0; align-items:start; } .start-row p { max-width:62ch; }
 
 /* ---- installer ---- */

@@ -23,6 +23,7 @@ Stand 2026-12-15: gebaut, Editor-Seite gegen ein simuliertes Gerät getestet (`e
 | 31 | PC -> GD32 | FWDATA enc7{off u32, <=256 Byte} -> `71 status` (wiederholbar: gleiche Daten erneut schreiben ist ok) |
 | 32 | PC -> GD32 | FWCRC enc7{len u32} -> `72` + enc7{status, crc32 u32} |
 | 33 | PC -> GD32 | FWINSTALL enc7{len u32, crc32 u32} -> `73 status`; bei 0 kopiert eine RAM-Routine das Image nach 0x08004000 und das Geraet startet neu |
+| 35 | PC -> GD32 | MEMREAD enc7{op, addr u32} -> `75` + enc7{status, data}, from v0.29: reads the memory chip with Mooer's presets and settings, which OpenGE150 never writes. op 0 JEDEC id (3 bytes), 1 = 256 bytes at addr, 2 = CRC32 of the 4 KB at addr |
 | 20 | PC -> GD32 | RT-Rahmen (7-Bit-kodiert, `FD ...`) durchreichen -> `21` oder `7F 20` bei Timeout (1,5 s) |
 
 **STATUS-Daten:** `rt_ok in out flags amp_on amp_type cab_on cab_type ns_on n_amp n_cab master ped_mode ped_hi ped_lo`,

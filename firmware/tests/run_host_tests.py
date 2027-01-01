@@ -91,6 +91,11 @@ def t_audioclk(d, wav):
     return hostcc.build([os.path.join(H, 'audioclk_test.c'), os.path.join(d, 'audioclk_host.c')], d + '/audioclk', includes=[H, SRC, d]), []
 
 
+def t_guard(d, wav):
+    mocked('guard', d)
+    return hostcc.build([os.path.join(H, 'guard_test.c')], d + '/guard', includes=[SRC, H, d]), []
+
+
 def t_bridge(d, wav):
     mocked('bridge', d)
     return hostcc.build([os.path.join(H, 'bridge_test.c')], d + '/bridge', includes=[SRC, H, d]), []

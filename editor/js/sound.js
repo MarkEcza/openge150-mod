@@ -23,10 +23,11 @@ export function changes(a, b) {
 
 /** Undo and redo. While nothing is turned, rest(sound) is called again and again; edit(id) says that something is being changed now. */
 export class History {
-  constructor(limit = 80) { this.limit = limit; this.clear(); }
+  constructor(limit = 80) { this.limit = limit; this.hold = false; this.clear(); }
   clear() { this.back = []; this.forth = []; this.base = null; this.at = -1e9; this.id = ''; }
   resting(now) { return now - this.at > 600; }
-  rest(sound, now) { if (this.resting(now)) this.base = sound; }
+  /** hold: a control is still held down. However long that takes, it is one step. */
+  rest(sound, now) { if (!this.hold && this.resting(now)) this.base = sound; }
   edit(id, now) {
     if (this.base && (id !== this.id || now - this.at > 700)) { if (this.back.at(-1) !== this.base) this.back.push(this.base); this.back = this.back.slice(-this.limit); this.forth = []; }
     this.at = now; this.id = id;

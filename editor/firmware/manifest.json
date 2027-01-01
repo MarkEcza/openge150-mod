@@ -1,14 +1,14 @@
 {
   "gd32": {
     "file": "opengd32.bin",
-    "version": "0.28",
-    "size": 193536,
-    "sha256": "a0e2d81c1afe066190e4f0522677660770f0952ca49d5e8c537518508bfff118"
+    "version": "0.29",
+    "size": 194048,
+    "sha256": "fdea3aa71d34aa8ce91bdbfba36b3bdd23c3178a02b4956a2a8a5a5bff85fdbc"
   },
   "rt": {
     "file": "openrt.bin",
-    "version": "0.12",
-    "size": 103392,
-    "sha256": "54afce30b5f30c8747354124ef77f06e7b97d9aa04fc9e5f2a533b8b0eba7570"
+    "version": "0.14",
+    "size": 105056,
+    "sha256": "3c151cbd25369e4d4daede44a84fbfaaa4682ed0ad20ad608d8109142a41afe0"
   }
 }

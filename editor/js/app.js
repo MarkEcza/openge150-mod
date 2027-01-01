@@ -46,7 +46,7 @@ function notice(msg, kind = 'error', { steps = [], action = null } = {}) {
 const fail = (e) => { console.error(e); notice(e.message || String(e)); };
 /** Help from support.js, with a button to the other way of connecting where that is the likely cause. */
 function showHelp({ text, steps, action }) {
-  notice(text, 'error', { steps, action: { installer: { label: 'Open the installer', run: () => openTab('firmware') }, edit: { label: 'Connect to edit sounds', run: () => connect() } }[action] ?? null });
+  notice(text, 'error', { steps, action: { installer: { label: 'Set up my GE150', run: () => openTab('firmware') }, edit: { label: 'Connect to edit sounds', run: () => connect() } }[action] ?? null });
 }
 
 // ---------- Library (stored in this browser) ----------
@@ -333,7 +333,7 @@ const DEMO_AMPS = ['Twin Clean', 'Magna Warm', 'AC15 Chime', 'Shirley Crunch', '
 const DEMO_CABS = ['combo-1x12', 'open-2x12', '1960vb-4x12', 'jcm800-4x12', 'mesa-4x12', 'ex412-4x12', 'bass-abm', 'twin-2x12', 'mf280b-4x12', 'custom-4x12', 'bass-trace', 'flat-no-cab'];
 async function startDemo() {
   const sim = await import('./sim.js');
-  demo = true; sim.simSetup({ version: [0, 28], models: DEMO_AMPS, irs: DEMO_CABS }); $('demoBanner').hidden = false; log('demo mode: simulated device');
+  demo = true; sim.simSetup({ version: [0, 29], models: DEMO_AMPS, irs: DEMO_CABS }); $('demoBanner').hidden = false; log('demo mode: simulated device');
   await connect(sim.simAccess()); installer.refresh();
 }
 
@@ -583,6 +583,25 @@ async function commitPresets() {
   try { await dev.presetCommit(); uncommitted = false; presetInfo(); notice('All presets and settings stored in the pedal.', 'info'); } catch (e) { fail(e); }
 }
 
+/** Copy of the memory chip with the presets and settings of Mooer's firmware. Only reads. */
+async function saveOldMooer() {
+  if (bulk || uploading) return;
+  if (!dev.canMemory) return notice('This needs UI firmware v0.29 or newer on the pedal. You can update it under Install & restore. The old settings stay in the pedal until then.');
+  bulk = true; $('memSave').disabled = true; $('memProg').hidden = false; $('memProg').value = 0; $('memText').textContent = 'Reading …';
+  try {
+    const { data, used } = await dev.mooerMemory((f) => { $('memProg').value = f; $('memText').textContent = `Reading, ${Math.floor(f * 100)} %`; });
+    if (!used) { $('memText').textContent = 'The memory chip is empty. There are no old settings to save.'; return; }
+    const a = document.createElement('a'), d = new Date();
+    a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' })); a.download = `GE150-mooer-settings-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.bin`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $('memText').textContent = `Saved as ${a.download}. Every part was read twice and compared.`; log(`old Mooer settings saved, ${Math.round(used / 1024)} KB in use`);
+  } catch (e) { $('memText').textContent = 'Not saved.'; fail(e); } finally { bulk = false; $('memSave').disabled = false; $('memProg').hidden = true; }
+}
+$('memSave').onclick = saveOldMooer;
+// a control that is held down makes one step for undo, even with a pause in the middle
+document.addEventListener('pointerdown', () => { past.hold = true; }, true);
+for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, () => { past.hold = false; }, true);
+
 async function exportPresets() {
   bulk = true;
   try {
@@ -674,7 +693,7 @@ for (const ev of ['dragover', 'dragleave', 'drop']) $('page-files').addEventList
   const f = [...e.dataTransfer.files], nam = f.filter((x) => /\.nam$/i.test(x.name)), wav = f.filter((x) => /\.wav$/i.test(x.name));
   if (nam.length || wav.length) addFiles([...nam, ...wav]); else notice('Drop .nam or .wav files here.');
 });
-const installer = initInstaller({ notice, fail, log, showHelp, isDemo: () => demo, onEdit: () => openTab('edit') });
+const installer = initInstaller({ notice, fail, log, showHelp, isDemo: () => demo, onEdit: (tab = 'edit') => openTab(tab) });
 installer.manifest.then((m) => { siteFw = m; });
 // keys on the Sound page: not while typing or in a dialog
 const PEDAL_KEYS = ['gateOn', 'xOn0', 'xOn1', 'ampOn', 'eqOn', 'cabOn', 'xOn2', 'xOn3', 'xOn4'];

@@ -160,6 +160,17 @@ function gdCfg(cmd, d) {
   }
   return null;
 }
+// ---- The memory chip with Mooer's settings: 64 KB, two used sectors ----
+export const mooerMem = new Uint8Array(0x10000).fill(255);
+for (const a of [0x1000, 0xd000]) for (let i = 0; i < 4096; i++) mooerMem[a + i] = (i * 7 + (i >> 8) + (a >> 12)) & 255;
+export const memFault = { flips: 0 };                            // tests: so many data blocks arrive damaged
+function memRead(p) {
+  const a = (p[1] | (p[2] << 8) | (p[3] << 16) | (p[4] << 24)) >>> 0, out = (...b) => reply(0x75, [...enc7(Uint8Array.from(b))]);
+  if (p[0] === 0) return out(0, 0xef, 0x40, 0x10);
+  if (p[0] === 1 && !(a & 255)) { const b = mooerMem.slice(a, a + 256); if (memFault.flips > 0) { memFault.flips--; b[3] ^= 1; } return out(0, ...b); }
+  if (p[0] === 2 && !(a & 4095)) { const c = crc32(mooerMem.subarray(a, a + 4096)); return out(0, c & 255, (c >> 8) & 255, (c >> 16) & 255, c >>> 24); }
+  return out(1);
+}
 function gd32(msg) {
   const cmd = msg[4], d = msg.subarray(5, msg.length - 1);
   rxLog.push([cmd, ...d]); if (rxLog.length > 5000) rxLog.splice(0, 2500);
@@ -182,6 +193,7 @@ function gd32(msg) {
   { const r = gdCfg(cmd, d); if (r) return r; }
   if (cmd === 0x20) { const f = dec7(d); return reply(0x21, [...enc7(rtHandle(f))]); }
   if (cmd >= 0x30 && cmd <= 0x34) return gdFw(cmd, dec7(d));
+  if (cmd === 0x35 && (gdVer[0] > 0 || gdVer[1] >= 29)) return memRead(dec7(d));
   return reply(0x7f, [cmd]);
 }
 let listener = null;

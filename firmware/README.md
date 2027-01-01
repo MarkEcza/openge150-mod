@@ -129,6 +129,25 @@ Wechsel von Amp oder Cab: 5 ms ausblenden, in Stille übernehmen, 11 ms einblend
 Vorher wurden die Gewichte im Audio-Block aus dem Flash gelesen (rund 2,5 Blöcke, hörbarer Aussetzer); jetzt kopiert sie der Main-Kontext vorab. Test: tests/switch_test.c.
 Last auf dem Gerät mit v0.8 (31.12.2026): Presets mit Amp 65 .. 83 %, nur Effekte 14 .. 21 %.
 
+## Rauschende Wandler nach dem Start (behoben in v0.14)
+
+Nach manchen Starts rauschte der Eingang dauerhaft mit -55 dBFS, bis zum naechsten Aus- und Einschalten. Gemessen am Geraet (1.1.2027): der Wandler kommt dann in einem
+von zwei Zustaenden hoch, sauber (-111 dBFS) oder mit weissem Rauschen auf beiden Kanaelen. Entscheidend ist die Reihenfolge: GPIO2_IO31 ist der Reset der Wandler, und er
+darf erst losgelassen werden, wenn MCLK, BCLK und LRCK laufen. Bis v0.13 kam der Reset vor den Takten.
+
+| Versuch aus dem rauschenden Zustand | sauber |
+|---|---|
+| Reset (IO31) bei laufenden Takten | 55 von 55 |
+| Leitung GPIO1_IO25 | 0 von 18 |
+| nur SAI oder Takt neu gestartet | etwa die Haelfte |
+
+Ab v0.14 bleiben die Wandler vom Einschalten an im Reset, bis die Takte laufen (`conv_hold`, `conv_release` in src/main.c), auch beim automatischen Neustart der Wandler.
+
+## Absturzwaechter (ab v0.13)
+
+`src/guard.c`: nach einem Fault oder 4 s Stillstand der Hauptschleife merkt sich das Programm die Stelle (PC, LR, CFSR) und startet den Chip neu. Lesen mit dem
+Service-Befehl 0x15, siehe src/ota.h. Nach vier Neustarts in Folge bleibt der Watchdog aus.
+
 ## Stumme Wandler nach dem Neustart (ab v0.12)
 
 31.12.2026: Nach dem Update 0.8 -> 0.11 über USB lief der RT, aber SAI1 lieferte kein einziges Sample (Last 0 %, Eingang -60 dB). Aus- und Einschalten half; danach 0.11 ohne Aussetzer.

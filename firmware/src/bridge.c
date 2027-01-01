@@ -18,6 +18,7 @@
 #include "chain.h"
 #include "rtt.h"
 #include "profiles.h"
+#include "guard.h"
 #include "ota.h"
 #include "tuner.h"
 #include "drums.h"
@@ -335,6 +336,7 @@ void bridge_poll(void)
                 if (il) {                                /* Firmware-Update: Antwort ist raus, jetzt aus dem RAM installieren */
                     while (!(REG32(U5 + 0x14) & (1u << 22))) { }          /* TC: Antwort ist komplett gesendet */
                     for (uint32_t t0 = REG32(DWT_CYCCNT); (REG32(DWT_CYCCNT) - t0) < 60000000u;) { }   /* 100 ms */
+                    guard_long();
                     qspi_install(QSPI_STAGE_START, il);
                 }
             }

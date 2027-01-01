@@ -22,6 +22,14 @@ body('fl_erase', 'h_erases++; memset((void *)(uintptr_t)a, 0xFF, PAGE_SZ); retur
 body('rt_transact', 'return h_rt(req, n, rep, max, timeout_ms);')
 s = re.sub(r'(?ms)^__attribute__\(\(section\("\.ramfunc"\).*?^\}', 'static void fw_install_ram(uint32_t n) { (void)n; }', s)
 s = re.sub(r'__asm__? volatile\([^;]*\);', ';', s)
+i, j = s.index('static uint8_t mm_xfer('), s.index('static void mm_cmd(')        # Mooer's memory chip: simulated pin by pin
+t = s[i:j]
+for a, b in (('GPIO_BSRR(GPIOB_BASE) = 1u << 15', 'h_mosi(1)'), ('GPIO_BRR(GPIOB_BASE) = 1u << 15', 'h_mosi(0)'), ('GPIO_BSRR(GPIOB_BASE) = 1u << 13', 'h_sck(1)'),
+             ('GPIO_BRR(GPIOB_BASE) = 1u << 13', 'h_sck(0)'), ('GPIO_BRR(GPIOA_BASE) = 1u << 3', 'h_cs(0)'), ('GPIO_BSRR(GPIOA_BASE) = 1u << 3', 'h_cs(1)')):
+    assert a in t, a
+    t = t.replace(a, b)
+assert 'BSRR' not in t and 'BRR' not in t
+s = s[:i] + t + s[j:]
 for r in (0, 1):                                       # Tastenmatrix: Zeile an / aus
     port = 'GPIOC_BASE' if r else 'GPIOA_BASE'
     for reg, row in (('GPIO_BRR', r), ('GPIO_BSRR', -1)):
@@ -42,7 +50,7 @@ void *__stdcall VirtualAlloc(void *a, size_t n, unsigned long type, unsigned lon
 #else
 #include <sys/mman.h>
 #endif
-static void h_row(int r);
+static void h_row(int r); static void h_mosi(int v); static void h_sck(int v); static void h_cs(int v);
 static int h_cuts; static void h_cut(const char *s, uint32_t w) { if (w != 111 && w != 85) { h_cuts++; printf("     cut: %s\n", s); } }   /* the three name tiles may cut */
 #define TEXT_CUT h_cut
 static uint32_t h_ped = 2000, h_erases; static void h_cmd(uint8_t c); static void h_data(uint8_t d); static void h_uart(uint8_t b); static int h_tick(void);

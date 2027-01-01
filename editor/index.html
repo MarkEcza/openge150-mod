@@ -61,14 +61,14 @@
       <div class="way">
         <img src="img/main.png" width="640" height="480" alt="Display of a GE150 with OpenGE150: large preset number and name, six dials and five small effect pedals with pictures of their sound">
         <div>
-          <p>Your pedal shows a screen like this one: connect its USB-B port and switch it on normally.</p>
+          <h2>First time here?</h2>
+          <p>Put OpenGE150 on your GE150. You need its USB-B cable and this browser, nothing else to install.</p>
+          <button id="offInstall" class="primary">Set up my GE150</button>
+          <h2>OpenGE150 is already on it</h2>
+          <p>The pedal shows a screen like this one. Switch it on normally and connect its USB-B port.</p>
           <button id="offConnect" class="primary">Connect to edit sounds</button>
           <p class="hint">Chrome or Edge asks for access to MIDI devices. Choose Allow.</p>
         </div>
-      </div>
-      <div class="start-row">
-        <h2>Mooer's firmware, or it no longer starts</h2>
-        <div><p>The installer puts OpenGE150 on the pedal, repairs an interrupted installation, or goes back to the original. It uses the update mode: hold both foot switches while you switch the pedal on.</p><button id="offInstall">Open the installer</button></div>
       </div>
       <div class="start-row">
         <h2>No pedal here</h2>
@@ -368,6 +368,11 @@
         <p>Now <b id="inLevelEcho">0 dB</b>, for all presets. <button id="goInput" class="small-btn">Change it in the signal chain</button></p>
         <div class="actions"><button id="setStore" class="primary">Store settings in pedal</button><span class="hint">Without storing, changes are gone when you switch the pedal off. Storing also writes the presets.</span></div>
       </div>
+      <div class="card" id="oldMooer">
+        <h2>Old Mooer settings</h2>
+        <p class="hint">Mooer's firmware keeps its presets and settings in a memory chip of its own. OpenGE150 only reads this chip and never writes to it. This saves the whole chip to a file on your computer. The file is a copy for safekeeping: this editor cannot load it back or convert the presets.</p>
+        <div class="actions"><button id="memSave">Save old Mooer settings</button><progress id="memProg" value="0" max="1" hidden aria-label="Reading the old settings"></progress><span id="memText" role="status"></span></div>
+      </div>
       <div class="card" id="backup">
         <h2>Preset backup</h2>
         <p class="hint">Saves all 32 presets with their effects in one file and loads them back. Backups from older versions of this editor work too. After loading, use "Store all in pedal" to keep them.</p>
@@ -381,47 +386,30 @@
 
     <!-- ================================================ Install & restore -->
     <section class="page" id="page-firmware" hidden>
-      <h1>Install &amp; restore</h1>
-      <p class="lead">For the original Mooer GE150, in update mode. To edit sounds on a pedal that already runs OpenGE150, <button id="wzToEdit" class="link">connect it normally</button> instead.</p>
-      <div class="card stop">
-        <h2>This is experimental</h2>
-        <p>OpenGE150 is an unofficial hobby project. Installing it replaces Mooer's firmware completely: the Mooer amps and effects are gone. It can leave the pedal unusable and may void the warranty. You do this at your own risk.</p>
-      </div>
+      <h1>Set up your GE150</h1>
+      <p class="lead">Get ready, connect, install. OpenGE150 already on the pedal? <button id="wzToEdit" class="link">Connect it normally</button> instead.</p>
       <fieldset class="flow">
         <legend>What do you want to do?</legend>
         <label><input type="radio" name="wzFlow" id="wzInstall" value="install" checked><span><b>Install or repair OpenGE150</b> on a pedal with Mooer's firmware, or after an interrupted installation</span></label>
         <label><input type="radio" name="wzFlow" id="wzRestore" value="restore"><span><b>Go back to Mooer's firmware</b> with the file from Mooer's website</span></label>
       </fieldset>
       <ol class="wizard" id="wizard">
-        <li id="wz-check"><button class="wz-head" id="wzh-check">Check the pedal</button>
-          <div class="wz-body" id="wzb-check">
-            <p>Only the original <b>GE150</b> works. The GE150 Pro, GE150 Plus and GE150 Max are different devices.</p>
-            <label class="tick"><input type="checkbox" id="wzModel"> My pedal is an original GE150, not a Pro, Plus or Max.</label>
-            <label class="tick"><input type="checkbox" id="wzRisk"> I know that this is experimental and can leave the pedal unusable.</label>
-            <p>Want to keep your Mooer presets? Export them with Mooer's own software first. Then close all Mooer software.</p>
-            <button class="primary" id="wzn-check" disabled>Continue</button>
+        <li id="wz-ready"><button class="wz-head" id="wzh-ready">Get ready</button>
+          <div class="wz-body" id="wzb-ready">
+            <p><b>Save Mooer's firmware first.</b> It is your way back to the original. Download <b>GE150_V1.3.8</b> for Windows or Mac from Mooer, keep the ZIP as it is and let this page check it. Nothing is uploaded.</p>
+            <div class="actions"><a class="btn" id="wzGet" href="https://www.mooeraudio.com/companyfile/GE150-Downloads-146.html" target="_blank" rel="noopener">1. Open Mooer's download page</a><button id="wzZipPick">2. Check my ZIP file</button><input type="file" id="fileWay" accept=".zip,.exe,.dmg,.mr" hidden><span id="wzZipText" role="status"></span></div>
+            <label class="tick"><input type="checkbox" id="wzZip"> I have saved Mooer's firmware file.</label>
+            <label class="tick"><input type="checkbox" id="wzModel"> My pedal is an original GE150, not a GE150 Pro, GE150 Plus or GE150 Max.</label>
+            <label class="tick" id="wzNormRow"><input type="checkbox" id="wzNormOk"> Switched on normally, it shows its usual screen. Or I am repeating an interrupted installation.</label>
+            <label class="tick"><input type="checkbox" id="wzRisk"> I know this is an experimental, unofficial hobby project: it replaces Mooer's amps and effects, can leave the pedal unusable and may void the warranty.</label>
+            <p class="note" id="wzNormNote"><b>White or blank screen in a normal start?</b> Stop and do not install. That points to a fault, for example in the display, that this does not repair.</p>
+            <p class="hint" id="wzKeep">Your own Mooer presets and settings are in a memory chip that OpenGE150 does not write to. After the installation you can save them to a file here. To be safe, also export your presets with Mooer's software before you start, then close it.</p>
+            <button class="primary" id="wzn-ready" disabled>Continue</button>
           </div></li>
-        <li id="wz-way"><button class="wz-head" id="wzh-way">Get Mooer's firmware file</button>
-          <div class="wz-body" id="wzb-way">
-            <p>Your way back to the original is Mooer's own download. It is not included here, so save it now while it is available: open the <a href="https://www.mooeraudio.com/companyfile/GE150-Downloads-146.html" target="_blank" rel="noopener">GE150 download page at Mooer</a> and get <b>GE150_V1.3.8</b> for Windows or Mac. Both contain the same firmware. Keep the ZIP as it is.</p>
-            <div class="actions"><button id="wzZipPick">Check my ZIP file</button><input type="file" id="fileWay" accept=".zip,.exe,.dmg,.mr" hidden><span id="wzZipText" role="status"></span></div>
-            <p class="hint">The check runs in this browser and uploads nothing.</p>
-            <label class="tick"><input type="checkbox" id="wzZip"> I have saved Mooer's V1.3.8 ZIP on this computer.</label>
-            <button class="primary" id="wzn-way" disabled>Continue</button>
-          </div></li>
-        <li id="wz-normal"><button class="wz-head" id="wzh-normal">Start it normally once</button>
-          <div class="wz-body" id="wzb-normal">
-            <p>Switch the pedal on without holding anything. What does the display do?</p>
-            <label class="tick"><input type="radio" name="wzNormal" id="wzNormOk" value="ok"> It shows its usual screen.</label>
-            <label class="tick"><input type="radio" name="wzNormal" id="wzNormRetry" value="retry"> An installation from this page was interrupted, and I am repeating it.</label>
-            <label class="tick"><input type="radio" name="wzNormal" id="wzNormBad" value="bad"> It stays white or blank.</label>
-            <div id="wzStop" class="card stop" hidden><h2>Stop here and do not install</h2><p>A white screen in a normal start points to a fault that this installation does not repair, for example in the display or its cable. Flashing now could hide the cause or make it worse. Try the original power supply, then have the pedal checked.</p></div>
-            <button class="primary" id="wzn-normal" disabled>Continue</button>
-          </div></li>
-        <li id="wz-mode"><button class="wz-head" id="wzh-mode">Start update mode and connect</button>
+        <li id="wz-mode"><button class="wz-head" id="wzh-mode">Connect</button>
           <div class="wz-body" id="wzb-mode">
             <ol class="plain num">
-              <li>Switch the pedal off. Connect its <b>USB-B</b> port to this computer. Use the normal power supply.</li>
+              <li>Switch the pedal off. Connect its <b>USB-B</b> port to this computer and keep its own power supply.</li>
               <li>Hold <b>both foot switches</b> and switch the pedal on. Keep holding until the display changes.</li>
               <li>The display should show <b>"Updating"</b>.</li>
               <li>Click the button and choose <b>GE150 Bootloader</b> in the list of the browser.</li>
@@ -453,7 +441,7 @@
         <li id="wz-finish"><button class="wz-head" id="wzh-finish">Restart the pedal</button>
           <div class="wz-body" id="wzb-finish">
             <p><b>Done.</b> Switch the pedal off, then on again without holding the foot switches.</p>
-            <div id="wzDoneInstall"><p>It should show a preset name and six knobs. It starts with one demo model and one demo cab.</p><button id="wzDoneEdit" class="primary">Connect to edit sounds</button></div>
+            <div id="wzDoneInstall"><p>It should show a preset name and six knobs. It starts with one demo model and one demo cab.</p><div class="actions"><button id="wzDoneEdit" class="primary">Connect to edit sounds</button><button id="wzDoneSave">Save my old Mooer settings</button></div></div>
             <p id="wzDoneRestore" hidden>It should start with Mooer's usual screen.</p>
             <p class="hint">Does it not start? Switch it off, start update mode again and repeat the step. Update mode is in a separate part of the pedal that this page never overwrites.</p>
           </div></li>

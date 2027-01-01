@@ -4,7 +4,7 @@
  *  - SAI1 master: MCLK on GPIO_SD_B1_03, RX AD_B1_12, TX AD_B1_13, BCLK AD_B1_14, SYNC AD_B1_15
  *    I2S, 2 x 32-bit slots, 44.1 kHz, MCLK = PLL4 (722.5344 MHz) / 64 = 11.2896 MHz
  *  - SAI2 slave (clocks come from outside), pins AD_B0_04/05/08/09/10,
- *    device behind it is reset via GPIO2_IO31 (B1_15) before init
+ *    GPIO2_IO31 (B1_15) = reset of the converters, released once their clocks run
  *  - GPIO2_IO30 (B1_14) = heartbeat LED, GPIO1_IO25 (AD_B1_09) driven high at boot
  *  - LPUART5 on GPIO_B1_12 (TX) / B1_13 (RX), 115200 8N1 = the line to the GD32 (USART1 PA10/PA9).
  *    Stock firmware also printf()s debug text on it. Tap it at GD32 pin 43 (PA10) with the Pico RX.
@@ -24,6 +24,8 @@
 #include "usbaudio.h"
 #include "audioclk.h"
 #include "pinfind.h"
+#include "guard.h"
+#include "ota.h"
 #include "rtt.h"
 
 #ifndef NAM_MODE
@@ -140,9 +142,10 @@ static int peak_to_db(uint32_t pk)
 static void gpio_init(void)
 {
     iomux(PAD_B1(14), 5, 0x10B0);                   /* GPIO2_IO30 heartbeat LED */
-    iomux(PAD_B1(15), 5, 0x10B0);                   /* GPIO2_IO31 reset for SAI2 device */
+    iomux(PAD_B1(15), 5, 0x10B0);                   /* GPIO2_IO31 reset of the converters, see conv_release() */
     iomux(PAD_AD_B1(9), 5, 0x10B0);                 /* GPIO1_IO25 */
-    REG32(GPIO2_BASE + GPIO_DR_SET) = (1u << 30) | (1u << 31);
+    REG32(GPIO2_BASE + GPIO_DR_SET) = 1u << 30;
+    REG32(GPIO2_BASE + GPIO_DR_CLR) = 1u << 31;     /* the converters wait in reset until their clocks run */
     REG32(GPIO1_BASE + GPIO_DR_SET) = (1u << 25);
     REG32(GPIO2_BASE + GPIO_GDIR) |= (1u << 30) | (1u << 31);
     REG32(GPIO1_BASE + GPIO_GDIR) |= (1u << 25);
@@ -196,21 +199,25 @@ static void sai_setup(uint32_t base, int master)
     REG32(base + SAI_TCSR) = SAI_CSR_TE | SAI_CSR_FEF;
 }
 
+/* The converters must leave their reset only when all clocks run. Released earlier, or with the clocks interrupted afterwards, the input converter comes up
+ * in one of two states, by chance: clean (-111 dBFS) or with white noise at -55 dBFS on both channels, until the next start. Measured on 1.1.2027, each time
+ * from the noisy state: reset with running clocks 55 of 55 clean, the line on GPIO1_IO25 0 of 18, only new clocks about every second time.
+ * Mooer's firmware, and ours up to v0.13, gave the reset first and started the clocks after it. */
+static void conv_hold(void) { REG32(GPIO2_BASE + GPIO_DR_CLR) = 1u << 31; }
+static void conv_release(void) { delay_cycles(60000000); REG32(GPIO2_BASE + GPIO_DR_SET) = 1u << 31; delay_cycles(30000000); }
+
 static void sai_init(void)
 {
+    conv_hold();
     sai_pins();
     REG32(IOMUXC_GPR1) = (REG32(IOMUXC_GPR1) & ~(1u << 20)) | (1u << 19);  /* SAI1 MCLK out, SAI2 MCLK in */
-
-    /* reset pulse for the device on SAI2, exactly like stock: 1 -> 0 -> 1 with ~100 ms */
-    REG32(GPIO2_BASE + GPIO_DR_SET) = (1u << 31); delay_cycles(60000000);
-    REG32(GPIO2_BASE + GPIO_DR_CLR) = (1u << 31); delay_cycles(60000000);
-    REG32(GPIO2_BASE + GPIO_DR_SET) = (1u << 31); delay_cycles(60000000);
 
     if (!PINFIND) sai_setup(SAI2_BASE, 0);
     sai_setup(SAI1_BASE, 1);
     REG8(NVIC_IPR(IRQ_SAI1)) = 0x20;   /* Byte-Zugriff: IPR ist byteweise, 32-Bit auf ungerader Adresse = UsageFault */
     REG8(NVIC_IPR(IRQ_SAI2)) = 0x20;
     REG32(NVIC_ISER(IRQ_SAI1 / 32)) = (1u << (IRQ_SAI1 % 32)) | (1u << (IRQ_SAI2 % 32));
+    conv_release();
 }
 
 /* The converters stand still: clock and both SAI from scratch. Only from the main loop, so no audio block is being calculated. */
@@ -219,6 +226,7 @@ static void sai_restart(void)
     const uint32_t both = (1u << (IRQ_SAI1 % 32)) | (1u << (IRQ_SAI2 % 32));
     REG32(0xE000E180u + 4 * (IRQ_SAI1 / 32)) = both;           /* NVIC_ICER */
     __asm__ volatile("dsb\n isb");
+    conv_hold();
     REG32(SAI1_BASE + SAI_TCSR) = 0; REG32(SAI1_BASE + SAI_RCSR) = 0;
     REG32(SAI2_BASE + SAI_TCSR) = 0; REG32(SAI2_BASE + SAI_RCSR) = 0;
     audio_clock(PLL4);
@@ -226,11 +234,61 @@ static void sai_restart(void)
     sai_setup(SAI1_BASE, 1);
     REG32(0xE000E280u + 4 * (IRQ_SAI1 / 32)) = both;           /* NVIC_ICPR */
     REG32(NVIC_ISER(IRQ_SAI1 / 32)) = both;
+    conv_release();
     audio_count_restart();
 }
 
 /* ------------------------------------------------------------------ audio ISR */
 volatile sai_stats_t g_sai[2];
+
+#if NAM_MODE
+/* What the input converter really delivers, left (the guitar) and right, over 0.1 s: for telling its own noise from everything that comes later */
+#define LEV_N 4800u
+typedef struct { float sum, sq, dif, last, pk; } lev_t;
+static lev_t s_lev[2], s_lev_pub[2]; static uint32_t s_lev_n;
+static inline __attribute__((always_inline)) void lev_add(lev_t *v, int32_t x)
+{
+    const float y = (float)(x >> 8), d = y - v->last, a = y < 0 ? -y : y;
+    v->sum += y; v->sq += y * y; v->dif += d * d; v->last = y; if (a > v->pk) v->pk = a;
+}
+static volatile uint8_t s_conv;
+/* op 0: per channel mean (i32), rms without the mean, rms of the steps from sample to sample, peak (u32, 24 bit units), then errors of the two
+ * directions (u16 each) and frames of SAI2 (u32). op 2 .. 7: see conv_run(). */
+int audio_service(uint8_t op, uint8_t *o)
+{
+    if (op >= 2u && op <= 7u) { s_conv = op; return 0; }
+    if (op != 0u) return -1;
+    lev_t v[2];
+    __asm__ volatile("cpsid i"); v[0] = s_lev_pub[0]; v[1] = s_lev_pub[1]; __asm__ volatile("cpsie i");
+    uint32_t w[10];
+    for (int c = 0; c < 2; c++) {
+        const float m = v[c].sum * (1.0f / LEV_N), q = v[c].sq * (1.0f / LEV_N) - m * m;
+        w[4 * c] = (uint32_t)(int32_t)m; w[4 * c + 1] = (uint32_t)__builtin_sqrtf(q > 0.0f ? q : 0.0f);
+        w[4 * c + 2] = (uint32_t)__builtin_sqrtf(v[c].dif * (1.0f / LEV_N)); w[4 * c + 3] = (uint32_t)v[c].pk;
+    }
+    w[8] = (g_sai[0].rx_err & 0xFFFFu) | g_sai[0].tx_err << 16; w[9] = g_sai[1].frames;
+    for (int i = 0; i < 40; i++) o[i] = (uint8_t)(w[i >> 2] >> (8 * (i & 3)));
+    return 40;
+}
+/* 2 both SAI again, 3 clock and both SAI, 4 reset line on GPIO2_IO31, 5 line on GPIO1_IO25, 6 both lines low, clocks up, then both high, 7 the whole chip */
+static void conv_run(void)
+{
+    const uint8_t op = s_conv; if (!op) return;
+    s_conv = 0;
+    const uint32_t ms = 600000u, a = 1u << 31, b = 1u << 25;
+    delay_cycles(30 * ms);                                     /* the answer is out */
+    if (op == 7) { REG32(0xE000ED0C) = 0x05FA0004u; for (;;) { } }
+    if (op == 4 || op == 6) REG32(GPIO2_BASE + GPIO_DR_CLR) = a;
+    if (op == 5 || op == 6) REG32(GPIO1_BASE + GPIO_DR_CLR) = b;
+    if (op >= 4) delay_cycles(100 * ms);
+    if (op == 2) { sai_setup(SAI2_BASE, 0); sai_setup(SAI1_BASE, 1); }
+    if (op == 3 || op == 6) sai_restart();
+    if (op == 6) delay_cycles(50 * ms);
+    REG32(GPIO2_BASE + GPIO_DR_SET) = a; REG32(GPIO1_BASE + GPIO_DR_SET) = b;
+}
+#else
+int audio_service(uint8_t op, uint8_t *o) { (void)op; (void)o; return -1; }
+#endif
 
 #if NAM_MODE
 /* SAI1 ISR <-> PendSV block processing, single producer / single consumer rings */
@@ -312,6 +370,8 @@ static void sai_service(uint32_t base, int idx)
         if (ar > st->peak[1]) st->peak[1] = ar;
 #if NAM_MODE
         if (idx == 0) {
+            lev_add(&s_lev[0], l); lev_add(&s_lev[1], r);
+            if (++s_lev_n >= LEV_N) { s_lev_n = 0; for (int c = 0; c < 2; c++) { s_lev_pub[c] = s_lev[c]; s_lev[c].sum = s_lev[c].sq = s_lev[c].dif = s_lev[c].pk = 0.0f; } }
             if ((in_w - in_r) < RING) { in_ring[in_w & (RING - 1)] = l; in_w++; } else g_overrun++;
             if (space < 2u) continue;                                  /* TX voll: Eingang verwerfen, Ausgang nicht anfassen */
             if (out_w != out_r) { l = out_ring[out_r & (RING - 1)]; r = out_ring_r[out_r & (RING - 1)]; out_r++; } else { l = r = 0; g_underrun++; }
@@ -377,8 +437,11 @@ int main(void)
     usbaudio_init();
 #endif
     uint32_t last_frames = 0, last_cyc = REG32(DWT_CYCCNT);
+    guard_init();
     for (;;) {
+        guard_feed();
 #if NAM_MODE
+        conv_run();
         bridge_poll();
         usbaudio_poll();
         static int sd;                             /* SDRAM for the looper: started here, audio and GD32 link already run */

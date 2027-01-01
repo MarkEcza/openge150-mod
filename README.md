@@ -23,7 +23,8 @@ please report problems with it here, not there.
 | **Looper** | Up to 80 seconds with overdub and undo. |
 | **Pedal screen** | New main screen with a picture of each effect, large preset view, effect, drum and looper screens, and a tuner with a guitarist who reacts to your tuning. |
 | **Editor** | Whole signal chain on one page, every knob live, undo, compare with the stored sound, a library of sounds to try without storing, presets swapped by dragging. |
-| **Hiss** | Filters for steady noise from the input. |
+| **Hiss** | The input converter no longer starts up noisy (-111 instead of -55 dBFS, see [firmware notes](firmware/README.md)), plus filters for steady noise from the input. |
+| **Crash guard** | If the sound chip ever stops, it restarts itself after a few seconds instead of staying silent. |
 | **USB recording** | The micro-USB socket as a sound card for recording, 48 kHz, 24 bit. **Only tested against a simulated computer so far.** |
 
 From the original: NAM A2-Lite amp models, noise gate, EQ, stereo cab IRs, 32 presets, USB-MIDI, and installing through the browser without a debug probe.

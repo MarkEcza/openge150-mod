@@ -6,20 +6,20 @@ import { ask } from './dialog.js';
 import { hidNotFoundHelp, olderThan } from './support.js';
 
 const $ = (id) => document.getElementById(id);
-export const FLOWS = { install: ['check', 'way', 'normal', 'mode', 'write', 'finish'], restore: ['check', 'way', 'mode', 'restore', 'finish'] };
-const ALL = ['check', 'way', 'normal', 'mode', 'write', 'restore', 'finish'];
-/** First step that is not complete yet; no later step can be opened. done: { check, way, ... } */
+export const FLOWS = { install: ['ready', 'mode', 'write', 'finish'], restore: ['ready', 'mode', 'restore', 'finish'] };
+const ALL = ['ready', 'mode', 'write', 'restore', 'finish'];
+/** First step that is not complete yet; no later step can be opened. done: { ready, mode, ... } */
 export const reachable = (flow, done) => { const i = flow.findIndex((s) => !done[s]); return i < 0 ? flow.length - 1 : i; };
 const hidOk = () => typeof navigator !== 'undefined' && !!navigator.hid;
 
 /** env: { notice, fail, log, showHelp, isDemo, onEdit }. Returns { busy, manifest, refresh }. */
 export function initInstaller({ notice, fail, log, showHelp, isDemo, onEdit }) {
-  let upDev = null, up = null, running = false, finished = false, pos = 0, checked = null;   // checked: Mooer's file from the step "way"
+  let upDev = null, up = null, running = false, finished = false, pos = 0, checked = null;   // checked: Mooer's file from the step "ready"
 
   // ---------- steps ----------
   const flow = () => FLOWS[$('wzRestore').checked ? 'restore' : 'install'];
   const doneMap = () => ({
-    check: $('wzModel').checked && $('wzRisk').checked, way: $('wzZip').checked, normal: $('wzNormOk').checked || $('wzNormRetry').checked,
+    ready: $('wzModel').checked && $('wzRisk').checked && $('wzZip').checked && ($('wzRestore').checked || $('wzNormOk').checked),       // going back needs no normal start
     mode: !!up || finished, write: finished, restore: finished, finish: false,
   });
   function render() {
@@ -31,8 +31,7 @@ export function initInstaller({ notice, fail, log, showHelp, isDemo, onEdit }) {
       $('wzb-' + s).hidden = i !== pos;
       head.disabled = i > max || running; head.setAttribute('aria-expanded', String(i === pos));
     }
-    for (const s of ['check', 'way', 'normal']) $('wzn-' + s).disabled = !done[s];
-    $('wzStop').hidden = !$('wzNormBad').checked;
+    $('wzn-ready').disabled = !done.ready; for (const id of ['wzNormRow', 'wzNormNote', 'wzKeep']) $(id).hidden = f === FLOWS.restore;
     $('wzInstall').disabled = $('wzRestore').disabled = running;
     const c = !!up && !running;
     $('updState').textContent = up ? 'Connected in update mode' : 'Not connected'; $('updState').className = 'chip ' + (up ? 'on' : 'off');
@@ -48,10 +47,10 @@ export function initInstaller({ notice, fail, log, showHelp, isDemo, onEdit }) {
     $('wzh-' + flow()[pos]).focus({ preventScroll: true }); $('wz-' + flow()[pos]).scrollIntoView({ block: 'nearest' });
   }
   for (const s of ALL) $('wzh-' + s).onclick = () => { pos = flow().indexOf(s); render(); };
-  for (const s of ['check', 'way', 'normal']) $('wzn-' + s).onclick = () => open(flow()[flow().indexOf(s) + 1]);
-  for (const id of ['wzModel', 'wzRisk', 'wzZip', 'wzNormOk', 'wzNormRetry', 'wzNormBad']) $(id).addEventListener('change', render);
+  $('wzn-ready').onclick = () => open('mode');
+  for (const id of ['wzModel', 'wzRisk', 'wzZip', 'wzNormOk']) $(id).addEventListener('change', render);
   for (const id of ['wzInstall', 'wzRestore']) $(id).addEventListener('change', () => { finished = false; pos = 0; render(); });
-  $('wzDoneEdit').onclick = () => onEdit();
+  $('wzDoneEdit').onclick = () => onEdit(); $('wzDoneSave').onclick = () => onEdit('settings');
 
   // ---------- Mooer's file: optional check while there is still time ----------
   $('wzZipPick').onclick = () => $('fileWay').click();

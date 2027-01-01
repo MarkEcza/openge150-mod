@@ -26,7 +26,7 @@ void chain_load_ir(int s, const float *h, int n) {} void chain_load_ir48(int s, 
 void chain_get_meters(chain_meters_t *m) { memset(m, 0, sizeof *m); }
 int profiles_init(void) { return -1; } int profiles_model_count(void) { return 0; } int profiles_ir_count(void) { return 0; } const float *profiles_model_weights(int i) { return 0; } float profiles_model_trim_db(int i) { return 0; } const float *profiles_ir_taps(int i, int *n) { return 0; }
 void tuner_set(int on) {} int tuner_active(void) { return 0; } void tuner_pitch(unsigned *h, unsigned *c) { *h = *c = 0; }
-int ota_frame_total(const uint8_t *f) { return 6; } int ota_handle(const uint8_t *f, int n, uint8_t *r) { return 0; } uint32_t ota_take_install(void) { return 0; } void qspi_install(uint32_t a, uint32_t b) {}
+int ota_frame_total(const uint8_t *f) { return 6; } int ota_handle(const uint8_t *f, int n, uint8_t *r) { return 0; } uint32_t ota_take_install(void) { return 0; } void qspi_install(uint32_t a, uint32_t b) {} void guard_long(void) {}
 void rtt_printf(const char *f, ...) {} void rt_load(uint8_t *a, uint8_t *b, uint16_t *c, uint16_t *d) { *a = *b = 0; *c = *d = 0; }
 
 static void fr(uint8_t b, uint8_t p, unsigned v) { const uint8_t f[5] = { b, p, (uint8_t)(v >> 14), (uint8_t)((v >> 7) & 127), (uint8_t)(v & 127) }; bridge_inject(f, 5); bridge_poll(); }

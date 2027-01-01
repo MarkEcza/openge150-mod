@@ -25,6 +25,31 @@ static int sent_any(uint32_t from, uint8_t a, uint8_t b) { int n = 0; for (uint3
 enum { K_SAVE, K_RHYTHM, K_TAP, K_PLAY, K_EXP, K_SYSTEM };
 static uint8_t key_dn[6]; static int row_;
 static void pin(uint32_t base, uint32_t p, int dn) { volatile uint32_t *r = (volatile uint32_t *)(uintptr_t)(base + 8u); if (dn) *r &= ~(1u << p); else *r |= 1u << p; }
+/* Memory chip (SPI mode 0): takes bits on the rising edge, changes its output on the falling one. Any command but AB, 9F, 03 is an error. */
+static uint8_t fl_mem[0x10000]; static uint32_t fs_cs = 1, fs_ck, fs_di, fs_n, fs_cmd, fs_ad, fs_bad, fs_cmds;
+static void fs_out(int v) { if (v) REG32(GPIOB_BASE + 8u) |= 1u << 14; else REG32(GPIOB_BASE + 8u) &= ~(1u << 14); }
+static void h_mosi(int v) { if (fs_ck && !fs_cs) fs_bad++; fs_di = (uint32_t)v; }
+static void h_cs(int v) { if (fs_ck) fs_bad++; if (v && !fs_cs && (fs_n & 7u)) fs_bad++; fs_cs = (uint32_t)v; fs_n = fs_cmd = fs_ad = 0; fs_out(1); }
+static void h_sck(int v) {
+    if ((uint32_t)v == fs_ck) return;
+    fs_ck = (uint32_t)v; if (fs_cs) return;
+    if (v) {
+        if (fs_n < 8) { fs_cmd = fs_cmd << 1 | fs_di; if (fs_n == 7) { fs_cmds++; if (fs_cmd != 0xAB && fs_cmd != 0x9F && fs_cmd != 0x03) fs_bad++; } }
+        else if (fs_cmd == 0x03 && fs_n < 32) fs_ad = fs_ad << 1 | fs_di;
+        fs_n++;
+    } else {
+        static const uint8_t id[3] = {0xEF, 0x40, 0x10}; const uint32_t h = fs_cmd == 0x03 ? 32 : 8;
+        if (fs_n < h) return;
+        const uint32_t k = fs_n - h, by = fs_cmd == 0x9F ? id[k / 8 % 3] : fl_mem[(fs_ad + k / 8) & 0xFFFFu];
+        fs_out((int)(by >> (7 - (k & 7)) & 1u));
+    }
+}
+static uint32_t mem_rd(uint32_t op, uint32_t a, uint8_t *d) {       /* returns the length of the decoded answer */
+    const uint8_t q[5] = {(uint8_t)op, (uint8_t)a, (uint8_t)(a >> 8), (uint8_t)(a >> 16), (uint8_t)(a >> 24)};
+    sx_in[0] = 0xF0; sx_in[1] = 0x7D; sx_in[2] = 'O'; sx_in[3] = 'G'; sx_in[4] = 0x35; uint32_t k = 5; k += enc7(q, 5, &sx_in[5]); sx_in[k++] = 0xF7; sx_n = (int)k; sx_on = 0;
+    sysex_service();
+    return sx_on > 6 && sx_out[4] == 0x75 && sx_out[sx_on - 1] == 0xF7 ? dec7(&sx_out[5], (uint32_t)sx_on - 6u, d) : 0;
+}
 static void h_row(int r) { row_ = r; for (int k = 0; k < 3; k++) { const int dn = r >= 0 && key_dn[3 * r + k]; if (k == 0) pin(GPIOD_BASE, 2, dn); else pin(GPIOC_BASE, k == 1 ? 4 : 12, dn); } }
 static void key(int k) { key_dn[k] = 1; run(60); key_dn[k] = 0; run(60); }
 static void push(int low) { pin(GPIOC_BASE, low ? 6 : 3, 1); run(40); pin(GPIOC_BASE, low ? 6 : 3, 0); run(40); }
@@ -231,7 +256,15 @@ static void checks_screens(void) {
     key(K_EXP); shot("94_manual_big"); home(); fx_open(16); shot("95_manual_reverb"); ok(blk[B_FX].type == 7, "manual pictures: arpeggio"); rt_vmin = vm; home(); preset_select(0); home();
     n_amp = 0; n_cab = 0; draw_all(); shot("19g_main_nothing_loaded"); push(0); ok(!brw, "no models: list does not open"); names_dirty = 1; run(100);
     ok(!h_cuts, "no text is cut off on any screen (apart from long names in the three name tiles)");
-    /* replies must fit their buffers: longest ones */ sx(1, 2); ok(sx_on == 6 + 41 && sx_out[4] == 0x42, "STATUS: 41 bytes, buffer 48"); sx(1, 0x16); ok(sx_on == 25, "SGET: 19 bytes, buffer 24"); sx(2, 0x18, 0); ok(sx_on == 37, "FXGET: 31 bytes, buffer 31"); sx(2, 4, 0); ok(sx_on == 38, "PGET: 32 bytes, buffer 32"); sx(1, 1); ok(sx_out[4] == 0x41 && sx_out[5] == 0 && sx_out[6] == 28, "PING: v0.28");
+    {   /* Mooer's memory chip: read only */
+        uint8_t d[320]; uint32_t n; for (uint32_t i = 0; i < sizeof fl_mem; i++) fl_mem[i] = (uint8_t)(i * 31u + (i >> 8));
+        n = mem_rd(0, 0, d); ok(n == 4 && !d[0] && d[1] == 0xEF && d[2] == 0x40 && d[3] == 0x10, "memory chip: identified");
+        n = mem_rd(1, 0xD100, d); ok(n == 257 && !d[0] && !memcmp(d + 1, fl_mem + 0xD100, 256), "memory chip: 256 bytes read");
+        n = mem_rd(2, 0xD000, d); ok(n == 5 && !d[0] && ((uint32_t)d[1] | (uint32_t)d[2] << 8 | (uint32_t)d[3] << 16 | (uint32_t)d[4] << 24) == crc32_buf(fl_mem + 0xD000, 4096), "memory chip: checksum of 4 KB");
+        const uint32_t c = fs_cmds; ok(mem_rd(1, 0xD001, d) == 1 && d[0] == 1 && mem_rd(2, 0xD100, d) == 1 && d[0] == 1 && mem_rd(1, 0x1000000, d) == 1 && d[0] == 1 && mem_rd(3, 0, d) == 1 && d[0] == 1 && fs_cmds == c, "memory chip: wrong requests are refused, nothing is sent");
+        ok(!fs_bad && fs_cs && !fs_ck, "memory chip: only wake up, identify and read, released afterwards");
+    }
+    /* replies must fit their buffers: longest ones */ sx(1, 2); ok(sx_on == 6 + 41 && sx_out[4] == 0x42, "STATUS: 41 bytes, buffer 48"); sx(1, 0x16); ok(sx_on == 25, "SGET: 19 bytes, buffer 24"); sx(2, 0x18, 0); ok(sx_on == 37, "FXGET: 31 bytes, buffer 31"); sx(2, 4, 0); ok(sx_on == 38, "PGET: 32 bytes, buffer 32"); sx(1, 1); ok(sx_out[4] == 0x41 && sx_out[5] == 0 && sx_out[6] == 29, "PING: v0.29");
 }
 
 static void ui_checks(void) {

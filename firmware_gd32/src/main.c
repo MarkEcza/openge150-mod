@@ -470,7 +470,7 @@ static Preset presets[N_PRESETS];
 static Fx preset_fx[N_PRESETS][N_FX];          /* belongs to presets[] */
 static uint32_t cur_preset, preset_dirty, midi_ch;
 #define FW_VMAJOR 0u                  /* GD32-Firmware-Version: einzige Stelle (Splash, Menue, Ping, SysEx) */
-#define FW_VMINOR 28u
+#define FW_VMINOR 29u
 #define SF_NO_SEND 1u                 /* set_flags: Bit gesetzt = Funktion AUS (Standard 0 = alles an) */
 #define SF_NO_RECV 2u
 #define SF_NO_CC   4u
@@ -1207,6 +1207,55 @@ static void sx_sget(void) {
     *q++ = dsp_ok() ? N_PATTERNS : 0;
     sx_reply(0x56, d, (uint32_t)(q - d));
 }
+/* ---- Mooer's memory chip (SPI flash on PB13 SCK, PB14 MISO, PB15 MOSI, CS PA3): READ ONLY ----
+ * The original firmware keeps its presets, settings and IRs there. OpenGE150 does not use the chip, so they survive the installation and the
+ * editor can save them in a file. Only these commands are ever sent: AB wake up, 9F identify, 03 read. None of them can change the chip.
+ * The lines are shared with the LED register, which only takes over data with its own latch (PA2). Main loop only, like sr_send().
+ *   35 enc7{op, addr u32} -> 75 enc7{status, data}   op 0: 3 bytes JEDEC id, 1: 256 bytes at addr, 2: CRC32 of the 4 KB at addr */
+static uint8_t mm_xfer(uint32_t v) {
+    uint32_t r = 0;
+    for (uint32_t m = 0x80u; m; m >>= 1) {
+        if (v & m) GPIO_BSRR(GPIOB_BASE) = 1u << 15; else GPIO_BRR(GPIOB_BASE) = 1u << 15;
+        GPIO_BSRR(GPIOB_BASE) = 1u << 13;
+        __asm__ volatile("nop\n nop\n nop\n nop");                   /* the input needs two clocks to get through the port */
+        r = (r << 1) | rd(GPIOB_BASE, 14);
+        GPIO_BRR(GPIOB_BASE) = 1u << 13;
+    }
+    return (uint8_t)r;
+}
+static void mm_begin(uint32_t cmd) { GPIO_BRR(GPIOB_BASE) = 1u << 13; GPIO_BRR(GPIOA_BASE) = 1u << 3; (void)mm_xfer(cmd); }
+static void mm_end(void) { GPIO_BSRR(GPIOA_BASE) = 1u << 3; }
+static void mm_cmd(const uint8_t *r, uint32_t rl) {
+    static uint8_t d[1 + 256], o[6 + 300];
+    const uint32_t op = rl == 5 ? r[0] : 0xFFu;
+    const uint32_t a = rl == 5 ? (uint32_t)r[1] | ((uint32_t)r[2] << 8) | ((uint32_t)r[3] << 16) | ((uint32_t)r[4] << 24) : 0;
+    uint32_t n = 1;
+    d[0] = 0;
+    cfg_in_pullup(GPIOB_BASE, 14);                                   /* no chip reads as FF */
+    if (op == 0) {
+        mm_begin(0xABu); mm_end(); delay_ms(1);
+        mm_begin(0x9Fu);
+        for (uint32_t i = 0; i < 3; i++) d[n++] = mm_xfer(0);
+        mm_end();
+    } else if ((op == 1 || op == 2) && a < 0x1000000u && !(a & (op == 1 ? 0xFFu : 0xFFFu))) {
+        mm_begin(0x03u); (void)mm_xfer(a >> 16); (void)mm_xfer(a >> 8); (void)mm_xfer(a);
+        if (op == 1) for (uint32_t i = 0; i < 256; i++) d[n++] = mm_xfer(0);
+        else {
+            uint32_t c = 0xFFFFFFFFu;
+            for (uint32_t i = 0; i < 4096; i++) {
+                c ^= mm_xfer(0);
+                for (uint32_t k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+            }
+            c = ~c;
+            for (uint32_t i = 0; i < 4; i++) d[n++] = (uint8_t)(c >> (8 * i));
+        }
+        mm_end();
+    } else d[0] = 1;
+    o[0] = 0xF0; o[1] = 0x7D; o[2] = 'O'; o[3] = 'G'; o[4] = 0x75;
+    uint32_t k = 5; k += enc7(d, n, &o[5]); o[k++] = 0xF7;
+    usb_sysex_send(o, (int)k);
+}
+
 static uint8_t sx_sset(uint32_t id, uint32_t v) {
     switch (id) {
     case 0: return sx_set(B_EQ, 0, v ? 1u : 0u);
@@ -1354,6 +1403,9 @@ static void sysex_service(void) {
     } else if (in[4] >= 0x30 && in[4] <= 0x34 && in[n - 1] == 0xF7) {
         const uint32_t rl = dec7(&in[5], (uint32_t)n - 6u, raw);
         fw_cmd(in[4], raw, rl);
+    } else if (in[4] == 0x35 && in[n - 1] == 0xF7) {
+        const uint32_t rl = dec7(&in[5], (uint32_t)n - 6u, raw);
+        mm_cmd(raw, rl);
     } else if (in[4] == 0x20 && in[n - 1] == 0xF7) {
         uint32_t rl = dec7(&in[5], (uint32_t)n - 6u, raw);
         uint32_t al = rt_transact(raw, rl, rep, sizeof rep, 1500);

@@ -18,6 +18,7 @@ ok(!bad, `3000 changes from sound to sound arrive exactly (${bad} wrong)`); ok(!
 { let loud = 0, v11 = 0, foot = 0; for (let i = 0; i < 3000; i++) { const r = surprise(false, rnd); if (r[0].p[2] !== 50 || r[1].p[2] !== 50 || r[3].p[1] > 60) loud++; if (r.some((x, b) => FX_BLOCKS[b].types[x.type].v11)) v11++; if (r[0].type === 3 || r[0].type === 4) foot++; } ok(!loud && !v11 && !foot, 'random effects: levels neutral, feedback at most 60, nothing the older DSP lacks, no foot pedal'); }
 
 // undo
+{ const h = new History(), a = { ...S() }, b = structuredClone(a), c = structuredClone(a); b.amp[0] = a.amp[0] + 5; c.amp[0] = a.amp[0] + 9; h.rest(a, 0); h.hold = true; h.edit('a0', 1000); h.rest(b, 2500); h.edit('a0', 2600); h.hold = false; h.rest(c, 4000); ok(sameSound(h.undo(c, 4100), a) && !h.back.length, 'a pause while a knob is held does not split the undo step'); }
 { const h = new History(); let s = S(), t = 0; const rest = () => { t += 1000; h.rest(s, t); }, turn = (j, v) => { h.edit('a' + j, t += 10); s = structuredClone(s); s.amp[j] = v; };
   rest(); const s0 = s; turn(0, 60); turn(0, 70); turn(0, 80); rest(); const s1 = s; turn(1, 20); rest(); const s2 = s;
   ok(h.back.length === 2, 'one turn of a knob is one step'); s = h.undo(s, t); ok(sameSound(s, s1), 'undo 1'); s = h.undo(s, t); ok(sameSound(s, s0) && h.undo(s, t) === null, 'undo 2, then nothing is left');

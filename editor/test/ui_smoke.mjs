@@ -84,9 +84,9 @@ await load({ format: 'OpenGE150-presets', version: 1, presets: old }); const sai
 check(sim.presetMem[31].name.trim() === 'Old 31' && /no effect settings/.test(said) && $('presetList').children.length === 32, 'old backup: loaded, message about effects at their defaults');
 // installer with the simulated update mode
 const wz = (id, v = true) => { $(id).checked = v; fire(id, 'change'); };
-await run(1); check($('updInst').disabled && $('wzn-check').disabled && $('updVer').textContent.includes(`v${site.gd32.version} and DSP firmware v${site.rt.version}.`) && /no effects, no looper and no drums/.test($('updVer').textContent) === lacks, 'installer: locked, versions from the manifest, says what they lack');
-wz('wzModel'); wz('wzRisk'); $('wzn-check').onclick(); wz('wzZip'); $('wzn-way').onclick(); wz('wzNormBad'); check(!$('wzStop').hidden && $('wzn-normal').disabled && $('wzh-mode').disabled, 'installer: a white screen in a normal start stops it');
-wz('wzNormBad', false); wz('wzNormOk'); $('wzn-normal').onclick(); $('updConnect').onclick(); await pause(50); check(!$('updInst').disabled && !$('wzb-write').hidden, 'installer: update mode connected, install possible');
+await run(1); check($('updInst').disabled && $('wzn-ready').disabled && $('updVer').textContent.includes(`v${site.gd32.version} and DSP firmware v${site.rt.version}.`) && /no effects, no looper and no drums/.test($('updVer').textContent) === lacks, 'installer: locked, versions from the manifest, says what they lack');
+wz('wzModel'); wz('wzRisk'); wz('wzZip'); check($('wzn-ready').disabled && $('wzh-mode').disabled, 'installer: no way on without a normal start');
+wz('wzNormOk'); $('wzn-ready').onclick(); $('updConnect').onclick(); await pause(50); check(!$('updInst').disabled && !$('wzb-write').hidden, 'installer: update mode connected, install possible');
 $('updInst').onclick(); await pause(100); check($('ask').open && !$('ask').hidden && JSON.stringify($('askText').children.map((c) => c.textContent)).includes(`UI v${site.gd32.version}, DSP v${site.rt.version}`), 'installer: the question before writing is still there'); $('ask').close(); await pause(20); check(!$('updInst').disabled, 'installer: Cancel writes nothing');
 $('updInst').onclick(); await pause(100); okDialog(); await pause(50); check(/Erasing/.test($('updInstText').textContent) && $('updInst').disabled && $('updConnect').disabled, 'installer: erasing is explained, buttons locked');
 for (let i = 0; i < 300 && $('wzb-finish').hidden; i++) await pause(100);

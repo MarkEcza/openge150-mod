@@ -22,6 +22,8 @@ int qspi_program(uint32_t off, const uint8_t *d, uint32_t n) {
 static int reloads; void bridge_reload_profiles(void) { reloads++; }
 int profiles_init(void) { return 0; } int profiles_user_status(void) { return g_flash[0x80000] == 'O' ? 0 : -1; }
 const char *profiles_model_name(int i) { (void)i; return "Modell"; } const char *profiles_ir_name(int i) { (void)i; return "IR"; }
+static int feeds; void guard_feed(void) { feeds++; } int guard_report(uint8_t *o) { memset(o, 7, GUARD_REPORT); return GUARD_REPORT; }
+static int asked = -1; int audio_service(uint8_t op, uint8_t *o) { asked = op; if (op > 7) return -1; if (op) return 0; memset(o, 9, 40); return 40; }
 uint8_t audio_restarts(void) { return 0; } void rt_load(uint8_t *a, uint8_t *m, uint16_t *u, uint16_t *o) { *a = 40; *m = 55; *u = 0; *o = 0; }
 int profiles_model_count(void) { return 4; } int profiles_ir_count(void) { return 3; }
 /* ---- Hilfen ---- */
@@ -84,6 +86,11 @@ int main(int argc, char **argv) {
         memcpy(&g_flash[QSPI_STAGE_START], img, il); c = crc32(img, il); le32(pl, il); le32(pl + 4, c); n = cmd(0x14, pl, 8, rep); CHECK(st(rep) == -8 && !ota_take_install());
     }
     n = cmd(0x7E, 0, 0, rep); CHECK(st(rep) == -4);
+    { uint8_t op = 0; n = cmd(0x15, &op, 1, rep); CHECK(st(rep) == 0 && n == 6 + 41 && rep[5] == 9 && rep[44] == 9);      /* SERVICE */
+      op = 1; asked = -1; n = cmd(0x15, &op, 1, rep); CHECK(st(rep) == 0 && n == 6 + 19 && rep[5] == 7 && asked == -1);
+      op = 3; n = cmd(0x15, &op, 1, rep); CHECK(st(rep) == 0 && n == 7 && asked == 3);
+      op = 8; n = cmd(0x15, &op, 1, rep); CHECK(st(rep) == -1); n = cmd(0x15, &op, 0, rep); CHECK(st(rep) == -3);
+      feeds = 0; le32(pl, 0); le32(pl + 4, 0x100000); n = cmd(0x12, pl, 8, rep); CHECK(st(rep) == 0 && feeds == 256); }      /* the watchdog is fed every 4 KB of a long checksum */
     CHECK(ota_frame_total((uint8_t[]){0xFD, 1, 0xFF, 0xFF}) < 0);
     printf(fails ? "%d FEHLER\n" : "alle Tests ok\n", fails);
     return fails != 0;

@@ -1,6 +1,7 @@
 #include <string.h>
 #include "ota.h"
 #include "audioclk.h"
+#include "guard.h"
 #include "pinfind.h"
 #include "qspi.h"
 #include "profiles.h"
@@ -19,7 +20,7 @@ uint16_t ota_crc16(const uint8_t *p, uint32_t n)
 
 static uint32_t crc32_upd(uint32_t c, const uint8_t *p, uint32_t n)
 {
-    while (n--) { c ^= *p++; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & -(c & 1u)); }
+    while (n--) { c ^= *p++; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & -(c & 1u)); if (!(n & 4095u)) guard_feed(); }
     return c;
 }
 
@@ -90,6 +91,12 @@ int ota_handle(const uint8_t *f, int n, uint8_t *reply)
     case 0x13:
         bridge_reload_profiles();
         (void)profiles_init(); body[0] = (uint8_t)profiles_user_status(); body[1] = (uint8_t)profiles_model_count(); body[2] = (uint8_t)profiles_ir_count(); bl = 3; break;
+    case 0x15: {                                   /* SERVICE */
+        if (len != 1) { body[0] = (uint8_t)-3; break; }
+        const int r = p[0] == 1 ? guard_report(body + 1) : audio_service(p[0], body + 1);
+        if (r < 0) body[0] = (uint8_t)-1; else bl = 1u + (uint32_t)r;
+        break;
+    }
     case 0x14: {                                   /* INSTALL: len u32, crc32 u32 */
         if (len != 8) { body[0] = (uint8_t)-3; break; }
         const uint32_t il = rd32(p), ic = rd32(p + 4);

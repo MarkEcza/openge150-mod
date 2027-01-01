@@ -15,6 +15,8 @@
  * INFO liefert zusaetzlich (ab Byte 17) stage_start u32, stage_end u32 (Protokoll 2). ERASE/WRITE gehen nur in den
  * Benutzerbereich und den Zwischenspeicher, CRC darf alles unterhalb stage_end lesen.
  * Ab Byte 25: Last u8 mittel, u8 max, Aussetzer u16, Ueberlaeufe u16; Byte 31 (ab v0.12): wie oft die Wandler neu gestartet werden mussten.
+ *   15 SERVICE op u8 (from v0.13): 0 -> input levels of the converters, see audio_service() in main.c; 1 -> crash note, see guard.h;
+ *              2..7 restart parts of the converters, for finding faults: answered first, then done by the main loop
  */
 #define OTA_START 0xFD
 #define OTA_MAX_PAYLOAD 300
@@ -24,4 +26,5 @@ uint16_t ota_crc16(const uint8_t *p, uint32_t n);
 int ota_handle(const uint8_t *f, int n, uint8_t *reply);
 int ota_frame_total(const uint8_t *hdr4);     /* Gesamtlaenge aus den ersten 4 Bytes, <0 wenn ungueltig */
 void rt_load(uint8_t *avg_pct, uint8_t *max_pct, uint16_t *under, uint16_t *over);   /* Rechenlast (Fenster ~0,7 s), implementiert in main.c */
+int audio_service(uint8_t op, uint8_t *o);     /* main.c: bytes written to o (at most 40), < 0 = unknown */
 uint32_t ota_take_install(void);              /* Laenge des freigegebenen Firmware-Images (0 = keins); setzt zurueck */
