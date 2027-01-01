@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Laesst main.c der GD32-Firmware am PC laufen (Hauptschleife, Presetspeicher, Display) und prueft Pedal je Preset,
 Kalibrierung im Flash und das Neuladen der Modellnamen. Hardwarezugriffe sind ersetzt; kein Ersatz fuer einen Test am Geraet.
-Aufruf: ui_host_test.py [Ausgabeordner fuer Display-Bilder (PPM)]"""
+Danach ui_checks.c: Bedienung, Effekte, Drums, Looper, Speicherformat und SysEx-Bytes. Laeuft mit gcc, clang oder MSVC (firmware/tests/hostcc.py).
+Aufruf: ui_host_test.py [Ausgabeordner fuer Display-Bilder (PPM; mit Pillow auch PNG und eine Uebersicht)]"""
 import os, re, subprocess, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__)); SRC = os.path.join(H, '..', 'src')
+sys.path.insert(0, os.path.join(H, '..', '..', 'firmware', 'tests'))
+import hostcc
 s = open(os.path.join(SRC, 'main.c'), encoding='utf-8').read()
 
 def body(name, new):                                   # Funktionsrumpf (bis zur ersten "}" am Zeilenanfang) ersetzen
@@ -19,6 +22,11 @@ body('fl_erase', 'h_erases++; memset((void *)(uintptr_t)a, 0xFF, PAGE_SZ); retur
 body('rt_transact', 'return h_rt(req, n, rep, max, timeout_ms);')
 s = re.sub(r'(?ms)^__attribute__\(\(section\("\.ramfunc"\).*?^\}', 'static void fw_install_ram(uint32_t n) { (void)n; }', s)
 s = re.sub(r'__asm__? volatile\([^;]*\);', ';', s)
+for r in (0, 1):                                       # Tastenmatrix: Zeile an / aus
+    port = 'GPIOC_BASE' if r else 'GPIOA_BASE'
+    for reg, row in (('GPIO_BRR', r), ('GPIO_BSRR', -1)):
+        t = f'{reg}({port}) = 1u << mat_row_pin[{r}];'; assert s.count(t) == 1, t
+        s = s.replace(t, t + f' h_row({row});')
 a = s.index('    uint32_t last_hs = 0, last_adc'); m = s.rindex('\nint main', 0, a) if '\nint main' in s[:a] else s.rindex('\nvoid main', 0, a)
 s = s[:m] + '\nstatic void fw_loop(void) {\n' + s[a:]
 s = s.replace('        g_heartbeat++;', '        g_heartbeat++; if (h_tick()) return;')
@@ -28,7 +36,15 @@ pre = r'''
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdarg.h>
+#ifdef _WIN32
+void *__stdcall VirtualAlloc(void *a, size_t n, unsigned long type, unsigned long prot);
+#else
 #include <sys/mman.h>
+#endif
+static void h_row(int r);
+static int h_cuts; static void h_cut(const char *s, uint32_t w) { if (w != 111 && w != 85) { h_cuts++; printf("     cut: %s\n", s); } }   /* the three name tiles may cut */
+#define TEXT_CUT h_cut
 static uint32_t h_ped = 2000, h_erases; static void h_cmd(uint8_t c); static void h_data(uint8_t d); static void h_uart(uint8_t b); static int h_tick(void);
 static uint32_t h_rt(const uint8_t *q, uint32_t n, uint8_t *r, uint32_t max, uint32_t t);
 '''
@@ -40,7 +56,8 @@ static void h_data(uint8_t d) {
     else if (c_ == 0x2C) { if (!odd) { hi = d; odd = 1; } else { odd = 0; if (X > 319 || Y > 239) { printf("FAIL Zeichnen ausserhalb %u,%u\n", X, Y); exit(1); } fb[Y][X] = (uint16_t)(hi << 8 | d); if (++X > X1) { X = X0; if (++Y > Y1) Y = Y0; } } }
 }
 static uint8_t u_[5]; static int un; static uint32_t f80 = 9999, f80max;
-static void h_uart(uint8_t b) { memmove(u_, u_ + 1, 4); u_[4] = b; un++; if (u_[0] == 0xFB && u_[1] == 0x80) { f80 = (uint32_t)u_[2] << 7 | u_[3]; f80 = 0; } }
+static void h_frame(const uint8_t *f);
+static void h_uart(uint8_t b) { memmove(u_, u_ + 1, 4); u_[4] = b; un++; if (u_[0] == 0xFB && u_[1] == 0x80) { f80 = (uint32_t)u_[2] << 7 | u_[3]; f80 = 0; } if (u_[0] >= 0xF0 && u_[0] != 0xFD && u_[1] >= 0x80 && !((u_[2] | u_[3] | u_[4]) & 0x80)) h_frame(u_); }
 static uint32_t h_models = 1;
 static uint32_t h_rt(const uint8_t *q, uint32_t n, uint8_t *r, uint32_t max, uint32_t t) {
     (void)n; (void)max; (void)t; memset(r, 0, 64); r[0] = 0xFD; r[1] = 0x80 | q[1];
@@ -54,14 +71,20 @@ int usb_sysex_get(uint8_t *d, int max) { (void)max; if (!sx_n) return 0; int n =
 int usb_sysex_send(const uint8_t *d, int n) { memcpy(sx_out, d, (size_t)n); sx_on = n; return 0; }
 int usb_midi_get(uint8_t m[3]) { (void)m; return 0; } void usb_midi_send(uint8_t a, uint8_t b, uint8_t c) { (void)a; (void)b; (void)c; }
 static uint32_t h_end;
-static int h_tick(void) { g_ms += 5; m_ms = g_ms; m_fl = 12; m_in = 80; m_out = 90; m_load = 62; if (h_poll && g_ms % 100 == 0) { static const uint8_t q[] = {0xF0, 0x7D, 'O', 'G', 2, 0xF7}; memcpy(sx_in, q, 6); sx_n = 6; } return (int32_t)(g_ms - h_end) >= 0; }
+static void h_dsp(void);
+static int h_tick(void) { g_ms += 5; h_dsp(); m_ms = g_ms; m_fl = 12; m_in = 80; m_out = 90; m_load = 62; if (h_poll && g_ms % 100 == 0) { static const uint8_t q[] = {0xF0, 0x7D, 'O', 'G', 2, 0xF7}; memcpy(sx_in, q, 6); sx_n = 6; } return (int32_t)(g_ms - h_end) >= 0; }
 static void run(uint32_t ms) { h_end = g_ms + ms; fw_loop(); }
-static void sx(int n, ...) { __builtin_va_list l; __builtin_va_start(l, n); static const uint8_t h[] = {0xF0, 0x7D, 'O', 'G'}; memcpy(sx_in, h, 4); for (int i = 0; i < n; i++) sx_in[4 + i] = (uint8_t)__builtin_va_arg(l, int); sx_in[4 + n] = 0xF7; sx_n = 5 + n; __builtin_va_end(l); run(20); }
+static void sx(int n, ...) { va_list l; va_start(l, n); static const uint8_t h[] = {0xF0, 0x7D, 'O', 'G'}; memcpy(sx_in, h, 4); for (int i = 0; i < n; i++) sx_in[4 + i] = (uint8_t)va_arg(l, int); sx_in[4 + n] = 0xF7; sx_n = 5 + n; va_end(l); run(20); }
 static int fails; static void ok(int c, const char *m) { printf("%s %s\n", c ? "ok  " : "FAIL", m); if (!c) fails++; }
 static const char *dir; static void shot(const char *n) { if (!dir) return; char p[500]; snprintf(p, sizeof p, "%s/%s.ppm", dir, n); FILE *f = fopen(p, "wb"); fprintf(f, "P6 320 240 255\n"); for (int y = 0; y < 240; y++) for (int x = 0; x < 320; x++) { uint16_t c = fb[y][x]; fputc((c >> 11) * 255 / 31, f); fputc((c >> 5 & 63) * 255 / 63, f); fputc((c & 31) * 255 / 31, f); } fclose(f); }
+#ifdef _WIN32
+static void map(uintptr_t a, size_t n, int v) { const uintptr_t b = a & ~(uintptr_t)0xFFFF; void *p = VirtualAlloc((void *)b, n + (a - b), 0x3000, 4); if (p != (void *)b) { printf("FAIL memory at %llx\n", (unsigned long long)a); exit(2); } memset((void *)a, v, n); }
+#else
 static void map(uintptr_t a, size_t n, int v) { void *p = mmap((void *)a, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0); if (p != (void *)a) { perror("mmap"); exit(2); } memset(p, v, n); }
+#endif
 static void boot(void) { ped_min = 4095; ped_max = 0; ped_val = 4095; ped_mode = 0; ped_cal_ms = 0; preset_dirty = 0; rt_ok = 1; names_dirty = 1; presets_init(); preset_select(cur_preset); draw_all(); run(200); }
 static void sweep(void) { for (int i = 0; i <= 60; i++) { h_ped = 700u + (uint32_t)i * 40u; run(45); } for (int i = 60; i >= 0; i--) { h_ped = 700u + (uint32_t)i * 40u; run(45); } }
+#include "ui_checks.c"
 int main(int c, char **v) {
     dir = c > 1 ? v[1] : 0; map(0x40000000, 0x30000, 0xFF); map(0x08000000, 0x80000, 0xFF); map(0xE000E000, 0x1000, 0); map(0x1FFFF000, 0x1000, 0); *(uint16_t *)0x1FFFF7E0 = 512;
     boot(); ok(!ped_mode && ped_val == 4095, "Neues Geraet: Pedal aus, voll offen"); shot("1_aus");
@@ -78,13 +101,29 @@ int main(int c, char **v) {
     stm_open(); stm_sel = 3; stm_change(6, 0); ok(in_trim == 6 && u_[0] == 0xFB && u_[1] == 0x89 && u_[4] == 26, "Input level +6 dB geht als FB 89 an den RT"); shot("9_input");
     stm_change(100, 0); ok(in_trim == 20, "Input level oben begrenzt"); stm_change(-100, 0); ok(in_trim == -20, "Input level unten begrenzt"); stm_change(0, 1); ok(in_trim == 0, "Druck = 0 dB");
     stm_change(-7, 0); stm_close(); in_trim = 0; boot(); ok(in_trim == -7, "Input level nach Neustart erhalten"); preset_select(1); ok(in_trim == -7, "Input level gilt fuer alle Presets"); preset_select(0);
-    sx(4, 0x17, 11, 0, 41); ok(sx_out[5] == 1 && in_trim == -7, "SSET 11: 41 abgelehnt"); sx(4, 0x17, 11, 0, 23); ok(sx_out[5] == 0 && in_trim == 3, "SSET 11: +3 dB"); sx(1, 0x16); ok(sx_out[4] == 0x56 && sx_on == 19 && sx_out[17] == 23, "SGET liefert Input level");
+    sx(4, 0x17, 11, 0, 41); ok(sx_out[5] == 1 && in_trim == -7, "SSET 11: 41 abgelehnt"); sx(4, 0x17, 11, 0, 23); ok(sx_out[5] == 0 && in_trim == 3, "SSET 11: +3 dB"); sx(1, 0x16); ok(sx_out[4] == 0x56 && sx_on == 25 && sx_out[17] == 23, "SGET liefert Input level");
     ned_open(); shot("7_name"); ned_close(0); set_flags |= SF_BIG; draw_all(); shot("8_gross"); set_flags &= ~SF_BIG; draw_all();
     h_poll = 1; h_models = 2; sx(9, 0x20, 0, 0x7D, 0x13, 0, 0, 0, 0, 0); run(1000); ok(n_amp == 2, "Upload bei verbundenem Editor (Abfrage alle 100 ms): neue Modelle erscheinen");
+    h_poll = 0; ui_checks();
     puts(fails ? "FEHLER" : "alle Tests ok"); return fails;
 }
 '''
 t = tempfile.mkdtemp(); c = os.path.join(t, 'host.c'); open(c, 'w', encoding='utf-8').write(pre + s + post)
 rtv = re.search(r'OG_RT_MINOR (\d+)', open(os.path.join(H, '..', '..', 'firmware', 'src', 'version.h')).read()).group(1)
-subprocess.run(['gcc', '-O1', '-w', '-std=gnu11', '-DH_RT_MINOR=' + rtv, '-I', SRC, c, '-o', t + '/host'], check=True)
-sys.exit(subprocess.run(['timeout', '100', t + '/host'] + sys.argv[1:2]).returncode)
+exe = hostcc.build([c], os.path.join(t, 'host'), defines=['H_RT_MINOR=' + rtv], includes=[SRC, H])
+out = sys.argv[1:2]
+if out: os.makedirs(out[0], exist_ok=True)
+try: rc = subprocess.run([exe] + out, timeout=100).returncode
+except subprocess.TimeoutExpired: sys.exit('FAIL timeout')
+if out and not rc:
+    try: from PIL import Image
+    except ImportError: sys.exit(rc)
+    ims = []
+    for n in sorted(os.listdir(out[0])):
+        if n.endswith('.ppm'):
+            im = Image.open(os.path.join(out[0], n)).copy(); im.save(os.path.join(out[0], n[:-4] + '.png')); ims.append(im)
+            os.remove(os.path.join(out[0], n))
+    w = 4; sheet = Image.new('RGB', (w * 332 + 12, (len(ims) + w - 1) // w * 252 + 12), (90, 90, 90))
+    for k, im in enumerate(ims): sheet.paste(im, (12 + k % w * 332, 12 + k // w * 252))
+    sheet.save(os.path.join(out[0], 'contact_sheet.png'))
+sys.exit(rc)

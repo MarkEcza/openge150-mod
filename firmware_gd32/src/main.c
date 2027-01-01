@@ -1,8 +1,17 @@
-/* OpenGE150 GD32 v0.x: UI + USB-MIDI-Bruecke zum RT1052 (Mooer-Protokoll ueber USART1).
- * Bedienung: Enc oben = Modell, Enc unten = Wert des gewaehlten Parameters (Gain..Master, Gate Thr/Rel/Dpt),
- * Taster unten = naechster Parameter, Taster oben = NAM an/aus, TAP/RHYTHM = Cab-IR, Fusstaster links =
- * Noise Gate an/aus, rechts = Cab an/aus, EXP = Pedal als Volume-Pedal an/aus, SYSTEM = Pedal-Kalibrierung
- * zuruecksetzen, Master-Poti = FB 82. Pegelanzeige In/Out kommt vom RT (Rahmen E5). Display: ST7789 Bitbang. */
+/* OpenGE150 GD32 v0.x: UI and USB-MIDI bridge to the RT1052 (Mooer protocol on USART1). Display: ST7789, bit-banged.
+ *
+ * Controls
+ *   Main view    top knob: value of the selected field, press: list of models/IRs or effect editor
+ *                bottom knob: select a field, press: that block on/off
+ *   Footswitches left: preset down, hold: tuner; right: preset up, hold: looper (both act on release)
+ *   RHYTHM       drums, again: looper, again: back           TAP     tap tempo: delay time, and drums while they play
+ *   PLAY         gate on/off                                 EXP     big view (number and name)
+ *   SAVE         name and store the preset                   SYSTEM  settings
+ *   Effects      top: value, press: on/off; bottom: next field, press: back; footswitches change presets
+ *   Drums        top: value, press: start/stop; bottom: field, press: back; left foot: tap tempo, right foot: start/stop
+ *   Looper       right foot: record/play/overdub; left foot: stop, hold: undo/redo, hold while stopped: clear;
+ *                left held + right: leave. Top knob: level, press or PLAY: like right; TAP: undo/redo; bottom press: back
+ * The screens are in ui.h, drawing is in draw.h, the full table is in docs/PEDAL_CONTROLS.md. */
 #include "font8x16.h"
 #include "boot_frames.h"
 #include "gd32f103.h"
@@ -140,13 +149,7 @@ static void fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c
     }
 }
 
-#define WHITE  0xFFDEu /* Monokai #F8F8F2 */
-#define BLACK  0x2144u /* Monokai #272822 */
-#define YELLOW WHITE   /* nur Gruen als Akzent: ehemals gelb -> weiss */
-#define GREEN  0xA705u /* Monokai #A6E22E */
-#define CYAN   GREEN
-#define RED    0xF92Eu /* Monokai #F92672 */
-#define GREY   0x738Bu /* Monokai #75715E */
+#include "draw.h"
 
 /* Dezimal mit fester Breite, links mit '0' aufgefuellt */
 static void fmt_dec(char *o, uint32_t v, uint32_t digits) {
@@ -155,14 +158,6 @@ static void fmt_dec(char *o, uint32_t v, uint32_t digits) {
         v /= 10;
     }
 }
-
-static void fmt_hex(char *o, uint32_t v, uint32_t digits) {
-    for (uint32_t i = digits; i-- > 0;) {
-        o[i] = "0123456789ABCDEF"[v & 15];
-        v >>= 4;
-    }
-}
-
 
 typedef struct {
     uint32_t base;
@@ -275,21 +270,22 @@ typedef struct {
     uint8_t type;
     uint16_t p[9];
 } Blk;
-/* Werte der Original-Startsequenz (docs/GD32_BOOT_SEQUENCE.md), damit UI-Zustand und RT zusammenpassen */
+/* Startwerte, bis das erste Preset geladen ist */
 static Blk blk[NB] = {
-    [B_FX] = {1, 6, {100, 100, 43, 100}},
-    [B_DS] = {0, 0, {50, 50, 50}},
+    [B_FX] = {0, 0, {50, 50, 50}},           /* effect blocks: defaults of docs/EFFECTS_LOOPER.md */
+    [B_DS] = {0, 0, {40, 50, 50}},
     [B_AMP] = {1, 0, {50, 50, 50, 50, 50, 80}},   /* Gain Bass Mid Treble Presence Master */
     [B_CAB] = {1, 0, {4, 4, 8, 31}},
     [B_NS] = {0, 0, {40, 35, 60}},           /* Gate: Schwelle -56 dBFS, Release ~190 ms, Tiefe ~52 dB */
     [B_EQ] = {1, 0, {16, 16, 16, 16, 16, 16, 100, 600, 1250}},   /* EQ-Schalter: Bass/Mid/Treble/Presence an */
-    [B_MOD] = {0, 0, {50, 0, 55, 50, 275, 120}},
-    [B_DLY] = {0, 0, {0}},
-    [B_REV] = {0, 0, {3, 19, 20, 90}},
+    [B_MOD] = {0, 0, {30, 50, 50}},
+    [B_DLY] = {0, 0, {400, 30, 30}},
+    [B_REV] = {0, 0, {40, 50, 25}},
 };
 
-static void send_type(uint32_t i) {
-    send_frame(blk_code[i], 0x81, blk[i].on ? (uint32_t)blk[i].type + 1u : 0u);
+static uint32_t type_known(uint32_t i);
+static void send_type(uint32_t i) {                                  /* an effect the DSP firmware does not have yet stays off */
+    send_frame(blk_code[i], 0x81, blk[i].on && type_known(i) ? (uint32_t)blk[i].type + 1u : 0u);
 }
 
 static uint32_t ped_tgt;             /* je Preset: 0 = Pedal regelt den Ausgang, 1 = den Eingang */
@@ -303,10 +299,32 @@ static int32_t in_trim;               /* globaler Eingangspegel -20..+20 dB (Ein
 static void send_in_trim(void) { send_frame(0xFB, 0x89, (uint32_t)(in_trim + IN_TRIM_MAX)); }
 static void send_cab_r(void) { send_frame(blk_code[B_CAB], 0x8B, cab_r); }
 
+/* ---- Effects, drums, looper (docs/EFFECTS_LOOPER.md, docs/DRUMS.md) ---- */
+#define N_FX 5u
+static const uint8_t fx_blk[N_FX] = {B_FX, B_DS, B_MOD, B_DLY, B_REV};     /* protocol order -> block */
+static const uint8_t fx_ntype[N_FX] = {12, 3, 7, 4, 4}, fx_ntype5[N_FX] = {5, 3, 4, 3, 3};      /* all, and those of DSP firmware v0.5 .. v0.10 */
+static uint32_t dsp_old(void);
+static uint32_t fx_types(uint32_t e) { return dsp_old() ? fx_ntype5[e] : fx_ntype[e]; }
+static uint32_t type_known(uint32_t i) { for (uint32_t e = 0; e < N_FX; e++) if (fx_blk[e] == i) return blk[i].type < fx_types(e); return 1; }
+/* Foot wah and whammy: the expression pedal belongs to the effect, also in presets where it is off, and does not change the volume. 0 = neither, 1 wah, 2 whammy */
+static uint32_t ped_fx(void) { return blk[B_FX].on && (blk[B_FX].type == 3u || blk[B_FX].type == 4u) ? blk[B_FX].type - 2u : 0u; }
+static void fx_send(uint32_t b) { for (uint32_t j = 0; j < 3; j++) send_par(b, j); send_type(b); }
+
+#define N_PATTERNS 8u
+#define BPM_MIN 40u
+#define BPM_MAX 240u
+static uint32_t dr_on, dr_pat = 1, dr_bpm = 100, dr_lvl = 60, dr_phase;    /* dr_phase: ms * BPM since beat 1, for the lamps only */
+static uint32_t lp_state, lp_flags, lp_pos, lp_len, lp_lvl = 80, lp_t0;     /* as reported by the DSP; lp_t0 = start of the recording */
+static void drum_send_vals(void) { send_frame(0xFB, 0x8B, dr_pat); send_frame(0xFB, 0x8C, dr_bpm); send_frame(0xFB, 0x8D, dr_lvl); }
+
 static void send_all(void) {
     delay_ms(1000); /* Original: HAL_Delay(1000) nach dem Handshake */
     delay_ms(5);
     for (uint32_t i = 0; i < N_BOOT_FRAMES; i++) {
+        const uint8_t bc = boot_frames[i][0];
+        if (bc == 0xF0 || bc == 0xF1 || bc >= 0xF7) {               /* effect blocks: Mooer's values mean something else here ... */
+            if (bc != 0xFB) continue;                               /* ... FB frames are the global settings and stay */
+        }
         for (uint32_t k = 0; k < 5; k++) {
             uart_tx(boot_frames[i][k]);
         }
@@ -326,6 +344,10 @@ static void send_all(void) {
     send_cab_r(); delay_ms(2);
     send_in_trim(); delay_ms(2);
     for (uint32_t j = 0; j < 3; j++) { send_par(B_NS, j); delay_ms(2); }
+    send_frame(0xFB, 0x8F, lp_lvl); delay_ms(2);                    /* first: tells the DSP that the effect values are ours */
+    for (uint32_t e = 0; e < N_FX; e++) { fx_send(fx_blk[e]); delay_ms(2); }
+    drum_send_vals(); send_frame(0xFB, 0x8A, dr_on); delay_ms(2);
+    dr_phase = 0;
 }
 
 /* ---- LEDs ---- */
@@ -410,10 +432,6 @@ static char *apn(char *o, uint32_t v, uint32_t d) {
     fmt_dec(o, v, d);
     return o + d;
 }
-static __attribute__((unused)) char *aph(char *o, uint32_t v, uint32_t d) {
-    fmt_hex(o, v, d);
-    return o + d;
-}
 static char *apl(char *o, uint32_t v) {                            /* Dezimal ohne fuehrende Nullen (mind. 1 Ziffer) */
     char t[10]; uint32_t n = 0;
     do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < sizeof t);
@@ -428,21 +446,31 @@ static uint32_t ped_mode;            /* je Preset (rsv[0] Bit 2): Pedal an */
 static uint32_t ped_min = 4095, ped_max, ped_val = 4095, ped_raw;     /* Kalibrierung min/max ist global und wird gespeichert */
 static uint32_t ped_cal_ms, ped_edit;                                 /* Zeitpunkt der letzten ungespeicherten Kalibrieraenderung; Pedal im Menue geaendert */
 static uint8_t m_in, m_out, m_fl, m_load = 255;
-static uint8_t rt_vmaj, rt_vmin, rt_ver_ok;                            /* RT-Firmware-Version (Rahmen E8) */    /* Pegel vom RT: 0..127 = -60..0 dBFS; flags 1 Gate offen, 2 Clip, 4 Modell, 8 Paket */
+static uint8_t rt_vmaj, rt_vmin, rt_ver_ok;   /* RT-Firmware-Version (Rahmen E8) */
+/* Pegel vom RT: 0..127 = -60..0 dBFS; flags 1 Gate offen, 2 Clip, 4 Modell, 8 Paket */
 static uint32_t m_ms;                /* Zeitpunkt des letzten Pegelrahmens */
+/* Effects, drums and looper need DSP firmware v0.5. The one place that decides it: SGET pattern count, FXGET avail and the screens. */
+static uint32_t dsp_ok(void) { return rt_ver_ok && (rt_vmaj > 0 || rt_vmin >= 5); }
+static uint32_t dsp_old(void) { return rt_ver_ok && rt_vmaj == 0 && rt_vmin < 11; }      /* without the synth and the other effects of v0.11 */
 
 
 #define N_PRESETS 32
 typedef struct { char name[16]; uint8_t amp_on, model, cab_on, ir, ns_on, a[6], g[3], rsv[2]; } Preset;
 typedef struct { uint32_t magic, seq, crc; uint8_t cur, midi_ch, flags; int8_t in_trim; } PStoreHdr;   /* in_trim: dB, vor v0.24 immer 0 */
 typedef struct { uint32_t magic; uint16_t min, max; uint32_t crc; } PCal;   /* hinter den Presets; fehlt in Staenden vor v0.23 */
+/* Since v0.25, behind the calibration: effects of all presets, drums, looper level. Missing or damaged = defaults; the presets do not depend on it.
+ * One effect block = on << 31 | type << 24 | p0 << 14 | p1 << 7 | p2 */
+typedef struct { uint32_t magic; uint8_t ver, pattern, bpm, level, loop_level, rsv[3]; uint32_t fx[32][5]; uint32_t crc; } PExt;
+typedef struct { uint8_t on, type, p1, p2; uint16_t p0; } Fx;
+_Static_assert(sizeof(PExt) == 656, "extra block is 656 bytes");
 _Static_assert(sizeof(Preset) == 32, "Preset is 32 bytes");
 _Static_assert(sizeof(PStoreHdr) == 16, "Header is 16 bytes");
 
 static Preset presets[N_PRESETS];
+static Fx preset_fx[N_PRESETS][N_FX];          /* belongs to presets[] */
 static uint32_t cur_preset, preset_dirty, midi_ch;
 #define FW_VMAJOR 0u                  /* GD32-Firmware-Version: einzige Stelle (Splash, Menue, Ping, SysEx) */
-#define FW_VMINOR 24u
+#define FW_VMINOR 28u
 #define SF_NO_SEND 1u                 /* set_flags: Bit gesetzt = Funktion AUS (Standard 0 = alles an) */
 #define SF_NO_RECV 2u
 #define SF_NO_CC   4u
@@ -451,6 +479,7 @@ static uint32_t cur_preset, preset_dirty, midi_ch;
 static uint32_t set_flags, set_changed;
 static uint32_t edit_until;                                         /* != 0: Edit-Ansicht kurzzeitig statt Grossanzeige (bis g_ms == edit_until) */
 #define BIG_ON() ((set_flags & SF_BIG) && !edit_until)
+#define REST() (!(set_flags & SF_BIG) && !edit_until)               /* main view untouched for EDIT_MS: number and name large, no amp and cab names */
 #define EDIT_MS 4000u
 static void cab_sync(void) {                                       /* blk[B_CAB].on ist global: in die Einstellungen uebernehmen */
     if (blk[B_CAB].on) set_flags &= ~SF_NO_CAB; else set_flags |= SF_NO_CAB;
@@ -458,561 +487,7 @@ static void cab_sync(void) {                                       /* blk[B_CAB]
 }
 static uint32_t store_base, store_seq;
 
-/* ---- Oberflaeche (320x240), Aufbau wie das NAM-Gateway-Plugin ----
- * Titel: Presetnummer + -name. Links/rechts senkrechte Pegelbalken (IN/OUT). Eine Reihe mit sechs Reglern
- * (Gain, Gate-Schwelle, Bass, Mid, Treble, Master) mit Wert darunter, Gate-Schalter unter der Schwelle.
- * Unten Leisten fuer Modell (NAM) und Cab-IR mit Ein/Aus-Schalter, darunter eine Statuszeile.
- * Auswahl (unterer Encoder) = cyanfarbener Rahmen. SYSTEM-Taste = Debug-Ansicht (Textzeilen). */
-#define C_PANEL 0x39E6u /* Monokai #3E3D32 */
-#define C_OFF   0x4A47u /* Monokai #49483E */
-#define C_ORG   GREEN
-#define C_BLUE  GREEN
-#define C_AMBER GREEN
-#define C_LIME  GREEN
-
-#define N_VP 9                       /* 0 Modell, 1 Cab-IR, 2..6 Regler (Gain, Gate, Bass, Mid, Treb); Output = Vol-Poti, nur Anzeige */
-static uint32_t sel_par;
-static uint32_t dbg;                 /* 1 = Debug-Ansicht */
-static uint32_t stm, stm_sel;        /* Settings-Menue (SYSTEM) und gewaehlte Zeile */
-static uint32_t brw, brw_kind, brw_cur, brw_top;   /* Browser (Encoder oben klicken): 0 Modelle, 1 IRs */
-static uint32_t ned, ned_pos;                      /* Namenseditor (SAVE): Cursorposition */
-static char ned_buf[16];
-#define NOT_DBG() do { if (dbg || stm || brw || ned || BIG_ON()) return; } while (0)
-static const uint8_t knob_par[6] = {0, 6, 1, 2, 3, 5};   /* Regler -> Parameter: Gain, Thr, Bass, Mid, Treb; 0xFF = Vol-Poti */
-static const char *const knob_lbl[6] = {"Gain", "Gate", "Bass", "Mid", "Treb", "Volume"};
-
-static uint32_t msg_until;
-static const char *msg_txt;
-static uint16_t msg_col;
-
-static void rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c) {
-    if (w && h) fill_rect(x, y, w, h, c);
-}
-static void frame(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c) {
-    rect(x, y, w, 1, c); rect(x, y + h - 1, w, 1, c);
-    rect(x, y, 1, h, c); rect(x + w - 1, y, 1, h, c);
-}
-/* Text an beliebiger Pixelposition, Vergroesserung sc, auf n Zeichen mit Hintergrund aufgefuellt */
-static void text_px(uint32_t x, uint32_t y, const char *s, uint16_t fg, uint16_t bg, uint32_t sc, uint32_t n) {
-    for (uint32_t i = 0; i < n && x + 8 * sc <= 320; i++, x += 8 * sc) {
-        char ch = *s ? *s++ : ' ';
-        if (ch < 32 || ch > 126) ch = '?';
-        const unsigned char *g = font8x16[ch - 32];
-        set_window(x, y, 8 * sc, 16 * sc);
-        for (uint32_t yy = 0; yy < 16; yy++) {
-            for (uint32_t sy = 0; sy < sc; sy++) {
-                for (uint32_t xx = 0; xx < 8; xx++) {
-                    const uint16_t c = (g[yy] & (0x80u >> xx)) ? fg : bg;
-                    for (uint32_t sx = 0; sx < sc; sx++) { data(c >> 8); data(c); }
-                }
-            }
-        }
-    }
-}
-static uint32_t slen(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
-static void line(uint32_t row, const char *s, uint16_t fg) { text_px(0, row * 16, s, fg, BLACK, 1, 40); }
-
-static const char *amp_name(uint32_t t) { return t < n_amp ? nm_amp[t] : "(no model)"; }
-static const char *cab_name(uint32_t t) { return t < n_cab ? nm_cab[t] : "(no IR)"; }
-static uint16_t *par_ptr(uint32_t k) { return k < 6 ? &blk[B_AMP].p[k] : &blk[B_NS].p[k - 6]; }
-static void par_send(uint32_t k) { if (k < 6) send_par(B_AMP, k); else send_par(B_NS, k - 6); }
-static uint32_t sel_knob_par(void) { return knob_par[sel_par - 2]; }   /* nur fuer sel_par >= 2 */
-
-/* Winkel (Grad, -180..180, 0 = oben, im Uhrzeigersinn) von (dx, up), Naeherung ohne Gleitkomma */
-static int atan_deg(uint32_t n, uint32_t d) {          /* n <= d, 0..45 Grad */
-    const int t = (int)((n << 10) / d);
-    return (45 * t) / 1024 + (16 * t * (1024 - t)) / (1024 * 1024);
-}
-static int ang_deg(int dx, int up) {
-    const uint32_t ax = (uint32_t)(dx < 0 ? -dx : dx), au = (uint32_t)(up < 0 ? -up : up);
-    int base = ax <= au ? (au ? atan_deg(ax, au) : 0) : 90 - atan_deg(au, ax);
-    if (up < 0) base = 180 - base;
-    return dx < 0 ? -base : base;
-}
-
-/* Regler 44x44, einfach: farbiger Ring bis zum Wert, Rest dunkel, innen eine ruhige Scheibe mit kleinem Punkt am Wert */
-static void draw_knob44(uint32_t x, uint32_t y, uint32_t v, uint16_t acc, uint16_t dot) {
-    const int av = -135 + (int)((v > 100 ? 100u : v) * 27u / 10u);
-    set_window(x, y, 44, 44);
-    for (int py = 0; py < 44; py++) {
-        for (int px = 0; px < 44; px++) {
-            const int dx = 2 * px - 43, dy = 2 * py - 43, r2 = dx * dx + dy * dy;
-            uint16_t c = BLACK;
-            if (r2 <= 1849) {
-                if (r2 > 1225) {                                 /* Ring */
-                    const int a = ang_deg(dx, -dy);
-                    if (a >= -135 && a <= 135) c = (a <= av) ? acc : C_OFF;
-                } else {
-                    c = C_PANEL;
-                    if (r2 >= 500 && r2 <= 900) {                /* Punkt */
-                        const int a = ang_deg(dx, -dy) - av;
-                        if (a >= -9 && a <= 9) c = dot;
-                    }
-                }
-            }
-            data(c >> 8); data(c);
-        }
-    }
-}
-
-/* Regler k (0..5) mit Beschriftung oben, Wert unten. NS/EQ-Zustand zeigen die LEDs am Geraet, daher kein Schalter hier. */
-static void draw_knob_ex(uint32_t k, uint32_t full) {
-    NOT_DBG();
-    const uint32_t x = 4 + k * 52, par = knob_par[k], sel = sel_par == k + 2, vol = par == 5;       /* vol = Patch-Pegel */
-    const uint32_t gate = par == 6, eq = par >= 1 && par <= 3, on = vol ? 1u : (gate ? blk[B_NS].on : (eq ? blk[B_EQ].on : blk[B_AMP].on));
-    const uint16_t acc = on ? GREEN : GREY;
-    const uint32_t v = *par_ptr(par);
-    if (full) {                                          /* Rahmen/Beschriftung nur bei Auswahl- oder Schalterwechsel */
-        rect(x, 38, 52, 88, BLACK);
-        if (sel) frame(x, 38, 52, 88, WHITE);
-        text_px(x + (52 - slen(knob_lbl[k]) * 8) / 2, 41, knob_lbl[k], on ? WHITE : GREY, BLACK, 1, slen(knob_lbl[k]));
-    }
-    draw_knob44(x + 4, 58, v, acc, on ? WHITE : GREY);
-    char b[6], *o = b;
-    if (gate) { int db = -80 + (int)(v * 60u / 100u); *o++ = '-'; o = apl(o, (uint32_t)-db); o = ap(o, "dB"); }
-    else if (vol) { int db = -36 + (int)(v * 36u / 100u); if (db < 0) { *o++ = '-'; o = apl(o, (uint32_t)-db); } else *o++ = '0'; o = ap(o, "dB"); }
-    else o = apl(o, v);
-    *o = 0;
-    char c[6] = {' ', ' ', ' ', ' ', ' ', 0};             /* feste Breite, mittig: alter Text wird ueberschrieben, kein Loeschen noetig */
-    const uint32_t bl = slen(b), off = (5 - bl) / 2;
-    for (uint32_t i = 0; i < bl; i++) c[off + i] = b[i];
-    text_px(x + (52 - 5 * 8) / 2, 105, c, on ? WHITE : GREY, BLACK, 1, 5);
-}
-static void draw_knob(uint32_t k) { draw_knob_ex(k, 1); }
-/* Auswahlwechsel: nur den Rahmen umfaerben (kein Neuzeichnen der Kachel -> kein Flackern) */
-static void draw_sel(uint32_t field, uint32_t on) {
-    NOT_DBG();
-    if (field >= 2 && field <= 7) frame(4 + (field - 2) * 52, 38, 52, 88, on ? WHITE : BLACK);
-    else if (field == 0) frame(4, 128, 312, 18, on ? WHITE : C_PANEL);
-    else if (field == 1) frame(4, 150, 312, 18, on ? WHITE : C_PANEL);
-    else if (field == 8) frame(4, 172, 312, 18, on ? WHITE : C_PANEL);
-}
-static void draw_knob_val(uint32_t k) { draw_knob_ex(k, 0); }
-static void draw_amp_params(void) { for (uint32_t k = 0; k < 6; k++) draw_knob(k); }
-static void draw_gate(void) { draw_knob(1); }
-
-/* Leiste 288x24 mit Name und Schalter */
-static void draw_bar(uint32_t y, const char *lbl, const char *name, uint32_t on, uint32_t sel, uint16_t col) {
-    (void)col;
-    rect(4, y, 312, 18, C_PANEL);
-    if (sel) frame(4, y, 312, 18, WHITE);
-    text_px(10, y + 1, lbl, on ? GREEN : GREY, C_PANEL, 1, 5);
-    text_px(54, y + 1, name, on ? WHITE : GREY, C_PANEL, 1, 27);
-    rect(280, y + 3, 28, 12, on ? GREEN : C_OFF);
-    rect(on ? 296 : 282, y + 5, 10, 8, on ? BLACK : GREY);
-}
-static void draw_amp(void) { NOT_DBG(); draw_bar(128, "NAM", amp_name(blk[B_AMP].type), blk[B_AMP].on, sel_par == 0, C_ORG); }
-static void draw_cab(void) {
-    NOT_DBG();
-    draw_bar(150, "CAB L", cab_name(blk[B_CAB].type), blk[B_CAB].on, sel_par == 1, C_BLUE);
-    draw_bar(172, "CAB R", cab_r ? cab_name(cab_r - 1) : "= same as left", blk[B_CAB].on, sel_par == 8, C_BLUE);
-}
-
-static void draw_vol(void) {                                        /* Lautstaerke (Vol-Poti) als Prozent, feste Breite: kein Loeschen noetig */
-    NOT_DBG();
-    char b[5] = {' ', ' ', ' ', ' ', 0}, *o = b;
-    o = apl(o, master_val); *o++ = '%';                              /* Rest bleibt Leerzeichen: ueberschreibt alte Ziffern */
-    text_px(24, 220, b, WHITE, BLACK, 1, 4);
-}
-static uint8_t d_load = 254;
-static void draw_load(void) {                                       /* Chip-Symbol + Rechenlast des RT in % (rechts in der Statuszeile) */
-    NOT_DBG();
-    d_load = m_load;
-    rect(260, 220, 56, 16, BLACK);
-    if (m_load > 127) return;                                       /* noch keine Messung */
-    const uint16_t c = GREEN;                                       /* Symbol gruen wie das Lautsprecher-Symbol, Zahl weiss wie die Lautstaerke */
-    rect(264, 224, 10, 8, c); rect(266, 226, 6, 4, BLACK);          /* Gehaeuse + Die */
-    for (uint32_t k = 0; k < 3; k++) { rect(266 + k * 3, 222, 1, 2, c); rect(266 + k * 3, 232, 1, 2, c); }
-    rect(262, 225, 2, 1, c); rect(262, 228, 2, 1, c); rect(274, 225, 2, 1, c); rect(274, 228, 2, 1, c);
-    char b[6], *o = b; o = apl(o, m_load); *o++ = '%'; *o = 0;
-    text_px(279, 220, b, WHITE, BLACK, 1, slen(b));
-}
-/* Pedal in der Mitte der Statuszeile: Symbol, Ziel (IN/OUT), Balken, Prozent; grau mit "Off", wenn das Preset das Pedal nicht nutzt */
-static uint32_t st_ped;                                              /* 1 = die Statuszeile zeigt gerade das Pedal (keine Meldung) */
-static void draw_ped(uint32_t full) {
-    NOT_DBG();
-    if (!st_ped) return;
-    if (full) {
-        const uint16_t c = ped_mode ? GREEN : GREY;
-        rect(76, 233, 18, 2, c); rect(83, 229, 4, 4, c);             /* Bodenplatte, Gelenk */
-        for (uint32_t k = 0; k < 18; k++) rect(76 + k, 229 - k / 3, 1, 3, c);   /* schraege Trittflaeche */
-        text_px(100, 220, !ped_mode ? "Off" : (ped_tgt ? "IN" : "OUT"), ped_mode ? WHITE : GREY, BLACK, 1, 3);
-    }
-    if (!ped_mode) return;
-    const uint32_t pc = ped_val * 100u / 4095u, w = ped_val * 64u / 4095u;
-    rect(130, 224, w, 8, GREEN); rect(130 + w, 224, 64 - w, 8, C_OFF);
-    char b[6], *o = b; o = apl(o, pc); *o++ = '%'; *o = 0;
-    text_px(200, 220, b, WHITE, BLACK, 1, 4);                        /* feste Breite: ueberschreibt alte Ziffern */
-}
-static void draw_status(void) {
-    NOT_DBG();
-    char b[40], *o = b;
-    uint16_t col = GREEN;
-    uint32_t ped = 0;
-    if (msg_until && (int32_t)(msg_until - g_ms) > 0) {
-        o = ap(o, msg_txt); col = msg_col;
-    } else if (!rt_ok) {
-        o = ap(o, "RT wait "); o = apn(o, hs_tries == 0xFFFFu ? 0 : hs_tries, 2); col = WHITE;
-    } else if (!(m_fl & 4u)) {
-        o = ap(o, (m_fl & 8u) ? "Model invalid" : "No model: bypass"); col = RED;
-    } else {
-        ped = 1;                                                    /* nichts zu melden: Pedalanzeige */
-    }
-    *o = 0;
-    rect(4, 220, 312, 16, BLACK);
-    /* Lautsprecher-Symbol: Gehaeuse + sich oeffnender Trichter */
-    rect(6, 225, 4, 6, GREEN);
-    rect(10, 224, 1, 8, GREEN); rect(11, 223, 1, 10, GREEN); rect(12, 222, 1, 12, GREEN); rect(13, 221, 1, 14, GREEN);
-    draw_vol();
-    draw_load();
-    st_ped = ped;
-    if (ped) draw_ped(1); else text_px(190 - slen(b) * 4, 220, b, col, BLACK, 1, slen(b));
-}
-
-static uint32_t big_force;                                           /* 1 = Grossanzeige komplett neu zeichnen */
-static void draw_big(void) {                                        /* nur Presetnummer gross in Gruen, darunter der Name */
-    static uint32_t last_p = 0xFFFFu; static char last_n[17];
-    char nm[17]; uint32_t n = 0;
-    for (uint32_t k = 0; k < 16; k++) { nm[k] = presets[cur_preset].name[k]; if (nm[k] && nm[k] != ' ') n = k + 1; }
-    nm[n] = 0;
-    uint32_t same = !big_force && last_p == cur_preset;
-    for (uint32_t k = 0; k <= n && same; k++) if (last_n[k] != nm[k]) same = 0;
-    if (same) return;
-    big_force = 0; last_p = cur_preset;
-    for (uint32_t k = 0; k <= n; k++) last_n[k] = nm[k];
-    fill_rect(0, 0, 320, 240, BLACK);
-    char nb[4], *o = nb; o = apl(o, cur_preset + 1); *o = 0;
-    const uint32_t w = slen(nb) * 80u;
-    text_px((320u - w) / 2u, 16, nb, GREEN, BLACK, 10, slen(nb));
-    if (n) text_px((320u - n * 16u) / 2u, 188, nm, WHITE, BLACK, 2, n);
-}
-/* Kleines Lautstaerke-Overlay unten in der Grossanzeige (nur Poti/Pedal), verschwindet nach OVL_MS von selbst */
-#define OVL_MS 1500u
-static uint32_t ovl_until;
-static void draw_vol_ovl(uint32_t pedal) {
-    if (!BIG_ON() || dbg || stm || brw || ned) return;
-    char b[12] = {0}, *o = b;
-    if (pedal) { o = ap(o, "Pedal "); o = apl(o, ped_val * 100u / 4095u); }
-    else o = apl(o, master_val);
-    *o++ = '%';
-    const uint32_t n = slen(b), w = (pedal ? 0u : 18u) + n * 8u, x0 = (320u - w) / 2u;
-    rect(60, 222, 200, 16, BLACK);
-    if (!pedal) {                                                  /* Lautsprecher-Symbol wie in der Statuszeile */
-        rect(x0, 227, 4, 6, GREEN); rect(x0 + 4, 226, 1, 8, GREEN); rect(x0 + 5, 225, 1, 10, GREEN);
-        rect(x0 + 6, 224, 1, 12, GREEN); rect(x0 + 7, 223, 1, 14, GREEN);
-    }
-    text_px(x0 + (pedal ? 0u : 18u), 222, b, WHITE, BLACK, 1, n);
-    ovl_until = (g_ms + OVL_MS) | 1u;
-}
-static void draw_preset(void) {
-    if (BIG_ON() && !(dbg || stm || brw || ned)) { draw_big(); return; }
-    NOT_DBG();
-    char nb[3]; fmt_dec(nb, cur_preset + 1, 2); nb[2] = 0;
-    const uint16_t bc = GREEN;                              /* immer gruen (Nutzerwunsch); geaendert/gespeichert zeigt nur die Debug-Ansicht */
-    text_px(16, 2, nb, bc, BLACK, 2, 2);                   /* nur die Ziffern, kein Kasten; weiss = geaendert */
-    char nm[17];
-    uint32_t n = 0;
-    for (uint32_t k = 0; k < 16; k++) { nm[k] = presets[cur_preset].name[k]; if (nm[k] && nm[k] != ' ') n = k + 1; }
-    nm[n] = 0;                                              /* ohne Namen bleibt der Titel leer */
-    rect(58, 2, 262, 32, BLACK);
-    if (n) text_px(60, 2, nm, WHITE, BLACK, 2, n);
-}
-
-/* Senkrechte Pegelbalken (41 Schritte a 4 px), nur bei Aenderung neu zeichnen (Bitbang-Display ist langsam) */
-static uint8_t d_in = 255, d_out = 255, d_fl = 255;
-static void meter_frame(uint32_t x, uint32_t w, const char *lbl) {
-    rect(x, 196, w, 16, C_PANEL);
-    text_px(x + 6, 196, lbl, GREY, C_PANEL, 1, slen(lbl));
-}
-static void draw_meter_h(uint32_t x0, uint8_t v) {                 /* 29 Schritte a 4 px; letzte 2 = Clip (rot) */
-    const uint32_t f = ((uint32_t)v * 29u + 63u) / 127u, st = 4, y = 200;
-    const uint32_t g = f > 27 ? 27 : f, re = f > 27 ? f - 27 : 0;
-    rect(x0 + f * st, y, (29 - f) * st, 8, C_OFF);
-    rect(x0, y, g * st, 8, GREEN);
-    rect(x0 + g * st, y, re * st, 8, RED);
-}
-static void meters_draw(uint32_t force) {
-    NOT_DBG();
-    const uint8_t fi = (uint8_t)(((uint32_t)m_in * 29u + 63u) / 127u), fo = (uint8_t)(((uint32_t)m_out * 29u + 63u) / 127u);
-    if (force) { meter_frame(4, 154, "IN"); meter_frame(162, 154, "OUT"); }
-    const uint8_t fl = m_fl & 0x0Fu;
-    if (force || fi != d_in) { d_in = fi; draw_meter_h(32, m_in); }
-    if (force || fo != d_out) { d_out = fo; draw_meter_h(196, m_out); }
-    if (force || fl != d_fl) { d_fl = fl; draw_gate(); draw_status(); }
-    else if (m_load != d_load) draw_load();
-}
-
-static void show_msg(const char *m, uint16_t col);
-static uint32_t mark_dirty_pending;
-/* ---- Browser (Klick auf Encoder oben): vorhandene Modelle bzw. IRs aus dem Speicher ---- */
-#define BRW_ROWS 11
-static uint32_t brw_n(void) { return brw_kind ? n_cab : n_amp; }
-static uint32_t brw_act(void) { return brw_kind == 2 ? (cab_r ? cab_r - 1 : 0xFFFFu) : (brw_kind ? blk[B_CAB].type : blk[B_AMP].type); }
-static const char *brw_name(uint32_t i) { return brw_kind ? cab_name(i) : amp_name(i); }
-static void brw_draw(void) {
-    fill_rect(0, 0, 320, 240, BLACK);
-    rect(16, 2, 288, 24, C_PANEL);
-    text_px(24, 6, brw_kind == 2 ? "Impulse responses (right)" : (brw_kind ? "Impulse responses" : "Models"), brw_kind ? C_BLUE : C_ORG, C_PANEL, 1, 20);
-    char c[8], *o = c; o = apn(o, brw_cur + 1, 2); *o++ = '/'; o = apn(o, brw_n(), 2); *o = 0;
-    text_px(304 - 8 * slen(c) - 8, 6, c, GREY, C_PANEL, 1, slen(c));
-    const uint32_t act = brw_act(), n = brw_n();
-    for (uint32_t r = 0; r < BRW_ROWS; r++) {
-        const uint32_t i = brw_top + r, y = 32 + r * 18;
-        if (i >= n) break;
-        const uint32_t cur = i == brw_cur;
-        rect(16, y, 288, 18, cur ? C_PANEL : BLACK);
-        if (cur) frame(16, y, 288, 18, CYAN);
-        text_px(22, y + 1, i == act ? "*" : " ", GREEN, cur ? C_PANEL : BLACK, 1, 1);
-        text_px(38, y + 1, brw_name(i), cur ? WHITE : GREY, cur ? C_PANEL : BLACK, 1, 32);
-    }
-    text_px(16, 228, "Turn: select   Press top: load", GREY, BLACK, 1, 33);
-}
-static void brw_open(uint32_t kind) {
-    brw_kind = kind;
-    const uint32_t n = brw_n();
-    if (!n) { show_msg(kind ? "No IR in memory" : "No model in memory", RED); return; }
-    brw_cur = kind == 2 ? (cab_r ? cab_r - 1 : blk[B_CAB].type) : (kind ? blk[B_CAB].type : blk[B_AMP].type);
-    if (brw_cur >= n) brw_cur = 0;
-    brw_top = brw_cur >= BRW_ROWS ? brw_cur - BRW_ROWS + 1 : 0;
-    brw = 1;
-    brw_draw();
-}
-static void draw_all(void);
-static void brw_close(uint32_t apply) {
-    brw = 0;
-    if (apply) {
-        const uint32_t bi = brw_kind ? B_CAB : B_AMP;
-        if (brw_kind == 2) { if (cab_r != brw_cur + 1) { cab_r = brw_cur + 1; send_cab_r(); mark_dirty_pending = 1; } }
-        else if (blk[bi].type != brw_cur) { blk[bi].type = (uint8_t)brw_cur; send_type(bi); mark_dirty_pending = 1; }
-    }
-    d_in = d_out = d_fl = 255;
-    draw_all();
-}
-static void brw_step(int steps) {
-    const int32_t n = (int32_t)brw_n();
-    if (!n) return;
-    int32_t c = ((int32_t)brw_cur + steps) % n;
-    if (c < 0) c += n;
-    brw_cur = (uint32_t)c;
-    if (brw_cur < brw_top) brw_top = brw_cur;
-    if (brw_cur >= brw_top + BRW_ROWS) brw_top = brw_cur - BRW_ROWS + 1;
-    if (brw_cur == 0) brw_top = 0;
-    brw_draw();
-}
-
-/* ---- Namenseditor (SAVE-Taste): Titel des Presets eingeben ----
- * Oben drehen = Zeichen an der Cursorposition, unten drehen = Cursor, Klick oben / SAVE = speichern, Klick unten = abbrechen */
-static void preset_save_current(void);
-static const char ned_cs[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.+#/()&!";
-static void ned_char(uint32_t i) {
-    char c[2] = {ned_buf[i], 0};
-    const uint32_t cur = i == ned_pos;
-    text_px(32 + i * 16, 80, c, cur ? BLACK : WHITE, cur ? CYAN : BLACK, 2, 1);
-    rect(32 + i * 16, 114, 16, 2, cur ? CYAN : C_OFF);
-}
-static void ned_draw(void) {
-    fill_rect(0, 0, 320, 240, BLACK);
-    rect(16, 2, 288, 28, C_PANEL);
-    char nb[3]; fmt_dec(nb, cur_preset + 1, 2); nb[2] = 0;
-    rect(16, 2, 40, 28, GREEN);
-    text_px(20, 4, nb, BLACK, GREEN, 2, 2);
-    text_px(66, 8, "Preset name", WHITE, C_PANEL, 1, 16);
-    for (uint32_t i = 0; i < 16; i++) ned_char(i);
-    text_px(16, 150, "Top knob: character", GREY, BLACK, 1, 20);
-    text_px(16, 170, "Bottom knob: cursor", GREY, BLACK, 1, 20);
-    text_px(16, 196, "Press top / SAVE: save", GREEN, BLACK, 1, 28);
-    text_px(16, 214, "Press bottom: cancel", RED, BLACK, 1, 22);
-}
-static void ned_open(void) {
-    for (uint32_t i = 0; i < 16; i++) { const char c = presets[cur_preset].name[i]; ned_buf[i] = (c >= 32 && c < 127) ? c : ' '; }
-    ned_pos = 0; ned = 1;
-    ned_draw();
-}
-static void ned_close(uint32_t save) {
-    ned = 0;
-    if (save) {
-        for (uint32_t i = 0; i < 16; i++) presets[cur_preset].name[i] = ned_buf[i];
-    }
-    d_in = d_out = d_fl = 255;
-    draw_all();
-    if (save) preset_save_current();
-}
-static void ned_step(int steps) {                       /* Zeichen weiterschalten */
-    int32_t n = (int32_t)(sizeof ned_cs - 1), k = 0;
-    for (int32_t i = 0; i < n; i++) if (ned_cs[i] == ned_buf[ned_pos]) { k = i; break; }
-    k = (k + steps) % n;
-    if (k < 0) k += n;
-    ned_buf[ned_pos] = ned_cs[k];
-    ned_char(ned_pos);
-}
-static void ned_move(int steps) {                       /* Cursor bewegen */
-    const uint32_t old = ned_pos;
-    int32_t c = ((int32_t)ned_pos + steps) % 16;
-    if (c < 0) c += 16;
-    ned_pos = (uint32_t)c;
-    ned_char(old); ned_char(ned_pos);
-}
-
-/* ---- Debug-Ansicht (SYSTEM-Taste): alles als Text ---- */
-static void debug_draw(void) {
-    char b[41], *o;
-    o = b; o = ap(o, "DEBUG  GD32 v0.13  SYSTEM = menu"); *o = 0; line(0, b, GREEN);
-    o = b; o = ap(o, "RT "); o = ap(o, rt_ok ? "OK" : "wait"); o = ap(o, "  hs "); o = apn(o, hs_tries == 0xFFFFu ? 0 : hs_tries, 2);
-    o = ap(o, "  tx "); o = apn(o, tx_frames % 100000u, 5); *o = 0; line(2, b, rt_ok ? GREEN : YELLOW);
-    int di = (int)((uint32_t)m_in * 60u / 127u) - 60, dO = (int)((uint32_t)m_out * 60u / 127u) - 60;
-    o = b; o = ap(o, "IN "); *o++ = di < 0 ? '-' : ' '; o = apn(o, (uint32_t)(di < 0 ? -di : di), 2);
-    o = ap(o, " dB  OUT "); *o++ = dO < 0 ? '-' : ' '; o = apn(o, (uint32_t)(dO < 0 ? -dO : dO), 2); o = ap(o, " dB"); *o = 0; line(3, b, WHITE);
-    o = b; o = ap(o, "flags "); o = apn(o, m_fl & 15u, 2); o = ap(o, (m_fl & 1u) ? " gate open" : " gate closed");
-    o = ap(o, (m_fl & 2u) ? " CLIP" : ""); *o = 0; line(4, b, WHITE);
-    o = b; o = ap(o, "Model "); o = ap(o, (m_fl & 4u) ? "active" : "none"); o = ap(o, "  Pack "); o = ap(o, (m_fl & 8u) ? "ok" : "missing");
-    o = ap(o, "  n "); o = apn(o, n_amp, 2); o = ap(o, "/"); o = apn(o, n_cab, 2); *o = 0; line(5, b, WHITE);
-    o = b; o = ap(o, "rx "); o = apn(o, rx_bytes % 100000u, 5); o = ap(o, " E5 "); o = apn(o, rx_e5 % 100000u, 5);
-    o = ap(o, " err "); o = apn(o, (rx_ore + rx_fe + rx_ne) % 1000u, 3); o = ap(o, " hs+"); o = apn(o, rx_rehs % 100u, 2); *o = 0; line(6, b, WHITE);
-    o = b; o = ap(o, "Pedal "); o = ap(o, ped_mode ? "on " : "off"); o = ap(o, " raw "); o = apn(o, ped_raw, 4);
-    o = ap(o, " min "); o = apn(o, ped_min > 4095u ? 0 : ped_min, 4); o = ap(o, " max "); o = apn(o, ped_max, 4); *o = 0; line(7, b, YELLOW);
-    o = b; o = ap(o, "Pedal value "); o = apn(o, ped_val * 100u / 4095u, 3); o = ap(o, "%  Vol "); o = apn(o, master_val, 3); o = ap(o, " r"); o = apn(o, master_raw, 4); *o = 0; line(8, b, YELLOW);
-    o = b; o = ap(o, "Preset "); o = apn(o, cur_preset + 1, 2); o = ap(o, preset_dirty ? " modified" : " saved");
-    o = ap(o, "  MIDI channel "); o = apn(o, midi_ch + 1, 2); *o = 0; line(10, b, WHITE);
-    o = b; o = ap(o, "Preset flash "); o = ap(o, store_base ? "ok" : "missing"); o = ap(o, "  Seq "); o = apn(o, store_seq % 10000u, 4); *o = 0; line(11, b, WHITE);
-    o = b; o = ap(o, "USB rst"); o = apn(o, g_usb.resets % 1000, 3); o = ap(o, " set"); o = apn(o, g_usb.setups % 1000, 3);
-    o = ap(o, " cfg"); o = apn(o, g_usb.configured % 100, 2); o = ap(o, " sx"); o = apn(o, g_usb.sysex_rx % 1000, 3);
-    o = ap(o, " e"); o = apn(o, g_usb.errors % 100, 2); *o = 0; line(13, b, g_usb.configured ? GREEN : YELLOW);
-}
-static void draw_all(void);
-static int presets_commit(void);
-static void mark_dirty(void);
-static void show_msg(const char *m, uint16_t col);
-static void ped_set_mode(uint32_t m);
-static void ped_reset(void);
-
-
-/* ---- Stimmgeraet (dbg == 2): RT schickt E7 hz_hi hz_lo conf (0,1 Hz), Ausgang ist waehrenddessen stumm (FB 88) ---- */
-static uint32_t tun_hz10, tun_conf, tun_ms, tun_valid_ms;
-static int32_t tun_c10;                                             /* geglaettete Abweichung in 0,1 Cent */
-static int tun_note = -1; static uint16_t tun_col; static int32_t tun_pos = 9999;
-#include "tun_calc.h"
-static void tun_scale(int32_t pos, uint16_t col) {                  /* Skala -50..+50 Cent, Nadel bei pos (Pixel, 160 = Mitte) */
-    rect(20, 176, 280, 32, BLACK);
-    rect(20, 191, 280, 2, C_OFF);
-    for (int k = -5; k <= 5; k++) rect((uint32_t)(160 + k * 28) - (k ? 0u : 1u), k ? 184u : 178u, k ? 1u : 3u, k ? 16u : 28u, k ? C_OFF : GREY);
-    if (pos != 9999) rect((uint32_t)pos - 3u, 178, 7, 28, col);
-}
-static void tun_show(int n) {
-    const int32_t c = tun_c10;
-    const uint16_t col = (n >= 0 && c >= -40 && c <= 40) ? GREEN : WHITE;
-    if (n != tun_note || col != tun_col) {
-        tun_note = n; tun_col = col;
-        rect(0, 20, 320, 152, BLACK);
-        if (n < 0) text_px(88, 60, "--", GREY, BLACK, 9, 2);
-        else {
-            static const char *const nm[12] = {"C", "C", "D", "D", "E", "F", "F", "G", "G", "A", "A", "B"};
-            const uint32_t j = (uint32_t)n % 12u, o = (uint32_t)n / 12u;
-            text_px(108, 24, nm[j], col, BLACK, 9, 1);
-            if ((0x54Au >> j) & 1u) text_px(180, 24, "#", col, BLACK, 4, 1);
-            char d[2] = {(char)('0' + (o > 9 ? 9 : o)), 0};
-            text_px(180, 104, d, col, BLACK, 4, 1);
-        }
-        tun_pos = 9999;
-    }
-    int32_t pos = 9999;
-    if (n >= 0) { int32_t cc = c > 500 ? 500 : (c < -500 ? -500 : c); pos = 160 + cc * 7 / 25; }
-    if (pos != tun_pos) { tun_pos = pos; tun_scale(pos, col); }
-    char b[12] = "         ", *o = b;
-    if (n >= 0) { o = apl(o, tun_hz10 / 10u); *o++ = '.'; *o++ = (char)('0' + tun_hz10 % 10u); o = ap(o, " Hz"); }
-    text_px(112, 216, b, GREY, BLACK, 1, 9);
-}
-static void tun_open(void) {
-    dbg = 2; tun_note = -2; tun_col = 0; tun_pos = 9999; tun_ms = 0; tun_valid_ms = g_ms; tun_c10 = 0;
-    fill_rect(0, 0, 320, 240, BLACK);
-    text_px(8, 2, "TUNER", GREY, BLACK, 1, 5);
-    text_px(320 - 8 - 8 * 22, 2, "any key / knob to exit", GREY, BLACK, 1, 22);
-    send_frame(0xFB, 0x88, 1);                                      /* RT: Tuner an, Ausgang stumm */
-    tun_show(-1);
-}
-static void tun_close(void) {
-    send_frame(0xFB, 0x88, 0);
-    dbg = 0; tun_note = -1;
-    d_in = d_out = d_fl = 255; draw_all();
-}
-static void tun_service(void) {
-    static uint32_t last;
-    if ((uint32_t)(g_ms - last) < 50u) return;
-    last = g_ms;
-    if (tun_ms && (uint32_t)(g_ms - tun_ms) < 600u && tun_conf >= 20u && tun_hz10 >= 164u && tun_hz10 < 14000u) {
-        int32_t c; const int n = tun_calc(tun_hz10, &c);
-        if (n >= 0) {
-            tun_c10 = (n == tun_note) ? (tun_c10 * 2 + c) / 3 : c;   /* gleiche Note: glaetten */
-            tun_valid_ms = g_ms; tun_show(n);
-            return;
-        }
-    }
-    if (tun_note != -1 && (uint32_t)(g_ms - tun_valid_ms) > 600u) tun_show(-1);   /* Ton weg: kurz halten, dann "--" */
-}
-
-/* ---- Settings-Menue (SYSTEM) ---- */
-#define N_SET 11
-static const uint8_t stm_ord[N_SET] = {4, 5, 6, 10, 0, 1, 2, 3, 7, 9, 8};   /* Reihenfolge der Zeilen: Pedal zuerst */
-static void stm_draw(void) {
-    char b[41], *o;
-    static const char *const lbl[N_SET] = { "MIDI channel", "MIDI send PC", "MIDI receive PC", "MIDI CC", "Pedal (this preset)", "Pedal controls", "Recalibrate pedal", "Cab simulation", "Debug view", "Tuner", "Input level" };
-    o = b; o = ap(o, "SETTINGS"); *o = 0; line(0, b, GREEN);
-    for (uint32_t r = 0; r < N_SET; r++) {
-        const uint32_t i = stm_ord[r];
-        o = b; *o++ = (r == stm_sel) ? '>' : ' '; *o++ = ' '; o = ap(o, lbl[i]);
-        while (o < b + 22) *o++ = ' ';
-        if (i == 0) { if (midi_ch >= 16) o = ap(o, "Omni"); else o = apn(o, midi_ch + 1, 2); }
-        else if (i == 1) o = ap(o, (set_flags & SF_NO_SEND) ? "Off" : "On");
-        else if (i == 2) o = ap(o, (set_flags & SF_NO_RECV) ? "Off" : "On");
-        else if (i == 3) o = ap(o, (set_flags & SF_NO_CC) ? "Off" : "On");
-        else if (i == 4) o = ap(o, ped_mode ? "On" : "Off");
-        else if (i == 5) o = ap(o, ped_tgt ? "Input" : "Output");
-        else if (i == 7) o = ap(o, blk[B_CAB].on ? "On" : "Off");
-        else if (i == 10) { if (in_trim) *o++ = in_trim < 0 ? '-' : '+'; o = apl(o, (uint32_t)(in_trim < 0 ? -in_trim : in_trim)); o = ap(o, " dB"); }
-        else o = ap(o, "press");
-        *o = 0;
-        line(2 + r, b, r == stm_sel ? CYAN : WHITE);
-    }
-    line(13, "Top: change   Bottom: select/back", GREY);
-    o = b; o = ap(o, "GD32 v"); o = apl(o, FW_VMAJOR); *o++ = '.'; o = apl(o, FW_VMINOR); o = ap(o, "   RT ");
-    if (rt_ver_ok) { *o++ = 'v'; o = apl(o, rt_vmaj); *o++ = '.'; o = apl(o, rt_vmin); } else o = ap(o, "--");
-    *o = 0; line(14, b, WHITE);
-}
-static void stm_open(void) { stm = 1; fill_rect(0, 0, 320, 240, BLACK); stm_draw(); }
-static void stm_close(void) {
-    stm = 0; dbg = 0;
-    if (set_changed) { set_changed = 0; int r = presets_commit(); show_msg(r == 0 ? "Settings saved" : "Save failed", r == 0 ? GREEN : RED); }
-    if (ped_edit && preset_dirty) show_msg("SAVE to keep it", WHITE);   /* Pedal gehoert zum Preset: erst SAVE speichert es */
-    ped_edit = 0;
-    d_in = d_out = d_fl = 255; draw_all();
-}
-static void stm_change(int steps, uint32_t press) {
-    switch (stm_ord[stm_sel]) {
-    case 0: { int32_t c = ((int32_t)midi_ch + steps) % 17; if (c < 0) c += 17; midi_ch = (uint32_t)c; set_changed = 1; break; }
-    case 1: if (steps || press) { set_flags ^= SF_NO_SEND; set_changed = 1; } break;
-    case 2: if (steps || press) { set_flags ^= SF_NO_RECV; set_changed = 1; } break;
-    case 3: if (steps || press) { set_flags ^= SF_NO_CC; set_changed = 1; } break;
-    case 4: if (steps || press) { ped_set_mode(!ped_mode); mark_dirty(); ped_edit = 1; } break;
-    case 5: if (steps || press) { ped_edit = 1; ped_tgt ^= 1u; send_frame(0xFB, 0x87, ped_tgt); mark_dirty(); } break;
-    case 6: if (press) ped_reset(); break;
-    case 7: if (steps || press) { blk[B_CAB].on ^= 1u; cab_sync(); send_type(B_CAB); leds_update(); } break;
-    case 10: {
-        int32_t t = in_trim + steps;
-        if (press) t = 0;                                               /* Druck = zurueck auf 0 dB */
-        t = t < -IN_TRIM_MAX ? -IN_TRIM_MAX : (t > IN_TRIM_MAX ? IN_TRIM_MAX : t);
-        if (t != in_trim) { in_trim = t; send_in_trim(); set_changed = 1; }
-        break;
-    }
-    case 9: if (press) { stm = 0; tun_open(); return; } break;
-    case 8: if (press) { stm = 0; dbg = 1; fill_rect(0, 0, 320, 240, BLACK); debug_draw(); return; } break;
-    }
-    stm_draw();
-}
-static void sys_press(void) {                                   /* SYSTEM: Menue auf/zu, aus der Debug-Ansicht zurueck ins Menue */
-    if (dbg == 2) tun_close();
-    else if (dbg) { dbg = 0; stm_open(); }
-    else if (stm) stm_close();
-    else stm_open();
-}
+#include "ui.h"
 static void draw_usb(void) {
     static uint32_t last = 0xFFu;
     if (last != g_usb.configured) { last = g_usb.configured; draw_status(); }
@@ -1090,9 +565,10 @@ static uint32_t rt_transact(const uint8_t *req, uint32_t n, uint8_t *rep, uint32
 #define FMC_AR   REG32(0x40022014u)
 #define PSTORE_MAGIC 0x5350474Fu /* 'OGPS' */
 #define PCAL_MAGIC 0x4C414350u   /* 'PCAL' */
+#define PEXT_MAGIC 0x54584550u   /* 'PEXT' */
 #define PED_SPAN 400u            /* kleinster gueltiger Regelweg (ADC-Schritte) */
 #define PAGE_SZ 2048u
-_Static_assert(sizeof(PStoreHdr) + N_PRESETS * sizeof(Preset) + sizeof(PCal) <= PAGE_SZ, "store fits one page");
+_Static_assert(sizeof(PStoreHdr) + N_PRESETS * sizeof(Preset) + sizeof(PCal) + sizeof(PExt) <= PAGE_SZ, "store fits one page");
 
 static uint32_t crc32_buf(const uint8_t *p, uint32_t n) {
     uint32_t c = 0xFFFFFFFFu;
@@ -1149,6 +625,18 @@ static void preset_defaults(uint32_t i, Preset *p) {
     p->rsv[0] = p->rsv[1] = 0;
 }
 
+static const uint16_t fx_def[N_FX][3] = {{50, 50, 50}, {40, 50, 50}, {30, 50, 50}, {400, 30, 30}, {40, 50, 25}};
+static int fx_valid(uint32_t e, const Fx *f) {
+    const uint32_t lo = e == 3 ? 20u : 0u, hi = e == 3 ? 1000u : 100u;
+    return f->on <= 1 && f->type < fx_ntype[e] && f->p0 >= lo && f->p0 <= hi && f->p1 <= 100 && f->p2 <= 100;
+}
+static void fx_defaults(uint32_t e, Fx *f) { f->on = 0; f->type = 0; f->p0 = fx_def[e][0]; f->p1 = (uint8_t)fx_def[e][1]; f->p2 = (uint8_t)fx_def[e][2]; }
+static uint32_t fx_pack(const Fx *f) { return (uint32_t)f->on << 31 | (uint32_t)f->type << 24 | (uint32_t)f->p0 << 14 | (uint32_t)f->p1 << 7 | f->p2; }
+static void fx_unpack(uint32_t e, uint32_t v, Fx *f) {
+    f->on = (uint8_t)(v >> 31); f->type = (uint8_t)(v >> 24 & 127u); f->p0 = (uint16_t)(v >> 14 & 1023u); f->p1 = (uint8_t)(v >> 7 & 127u); f->p2 = (uint8_t)(v & 127u);
+    if (!fx_valid(e, f)) fx_defaults(e, f);
+}
+
 static const PStoreHdr *pstore_page(uint32_t k) { return (const PStoreHdr *)(store_base + k * PAGE_SZ); }
 static int pstore_valid(uint32_t k) {
     const PStoreHdr *h = pstore_page(k);
@@ -1157,6 +645,19 @@ static int pstore_valid(uint32_t k) {
 
 static const PCal *pcal_page(uint32_t k) { return (const PCal *)(store_base + k * PAGE_SZ + sizeof(PStoreHdr) + sizeof presets); }
 static int pcal_ok(const PCal *c) { return c->magic == PCAL_MAGIC && c->crc == crc32_buf((const uint8_t *)c, 8) && c->max <= 4095u && c->max >= c->min + PED_SPAN; }
+
+static const PExt *pext_page(uint32_t k) { return (const PExt *)(pcal_page(k) + 1); }
+static int pext_ok(const PExt *x) { return x->magic == PEXT_MAGIC && x->ver == 1 && x->crc == crc32_buf((const uint8_t *)x, sizeof *x - 4u); }
+static void pext_load(const PExt *x) {                               /* x = 0: defaults */
+    for (uint32_t i = 0; i < N_PRESETS; i++) {
+        for (uint32_t e = 0; e < N_FX; e++) { if (x) fx_unpack(e, x->fx[i][e], &preset_fx[i][e]); else fx_defaults(e, &preset_fx[i][e]); }
+    }
+    dr_pat = x && x->pattern < N_PATTERNS ? x->pattern : 1u;
+    dr_bpm = x && x->bpm >= BPM_MIN && x->bpm <= BPM_MAX ? x->bpm : 100u;
+    dr_lvl = x && x->level <= 100 ? x->level : 60u;
+    lp_lvl = x && x->loop_level <= 100 ? x->loop_level : 80u;
+    dr_on = 0;
+}
 
 static void presets_init(void) {
     uint32_t kb = *(volatile uint16_t *)0x1FFFF7E0u;          /* Flashgroesse in KB */
@@ -1178,9 +679,12 @@ static void presets_init(void) {
         store_seq = h->seq;
         const PCal *c = pcal_page((uint32_t)best);
         if (pcal_ok(c)) { ped_min = c->min; ped_max = c->max; }
+        const PExt *x = pext_page((uint32_t)best);
+        pext_load(pext_ok(x) ? x : 0);
     } else {
         for (uint32_t i = 0; i < N_PRESETS; i++) preset_defaults(i, &presets[i]);
         cur_preset = 0; midi_ch = 0; set_flags = 0; in_trim = 0; store_seq = 0;
+        pext_load(0);
     }
 }
 
@@ -1188,17 +692,22 @@ static void presets_init(void) {
  * 0 = ok, 1 = kein Flash fuer Presets, 2 = Schreibfehler */
 static int store_write(uint32_t cal_only) {
     if (!store_base) return 1;
-    static uint8_t buf[sizeof(PStoreHdr) + sizeof presets + sizeof(PCal)] __attribute__((aligned(4)));
+    static uint8_t buf[sizeof(PStoreHdr) + sizeof presets + sizeof(PCal) + sizeof(PExt)] __attribute__((aligned(4)));
     PStoreHdr *h = (PStoreHdr *)buf;
     Preset *dst = (Preset *)(h + 1);
     PCal *cal = (PCal *)(dst + N_PRESETS);
+    PExt *ext = (PExt *)(cal + 1);
     const uint32_t old = store_seq & 1u;
     if (cal_only && pstore_valid(old) && pstore_page(old)->seq == store_seq) {
         const uint8_t *src = (const uint8_t *)pstore_page(old);
-        for (uint32_t i = 0; i < sizeof(PStoreHdr) + sizeof presets; i++) buf[i] = src[i];
+        for (uint32_t i = 0; i < sizeof buf; i++) buf[i] = src[i];    /* the extra block too, exactly as it stands */
     } else {
         for (uint32_t i = 0; i < N_PRESETS; i++) dst[i] = presets[i];
         h->magic = PSTORE_MAGIC; h->cur = (uint8_t)cur_preset; h->midi_ch = (uint8_t)midi_ch; h->flags = (uint8_t)set_flags; h->in_trim = (int8_t)in_trim;
+        ext->magic = PEXT_MAGIC; ext->ver = 1; ext->pattern = (uint8_t)dr_pat; ext->bpm = (uint8_t)dr_bpm; ext->level = (uint8_t)dr_lvl;
+        ext->loop_level = (uint8_t)lp_lvl; ext->rsv[0] = ext->rsv[1] = ext->rsv[2] = 0;
+        for (uint32_t i = 0; i < N_PRESETS; i++) for (uint32_t e = 0; e < N_FX; e++) ext->fx[i][e] = fx_pack(&preset_fx[i][e]);
+        ext->crc = crc32_buf((const uint8_t *)ext, sizeof *ext - 4u);
     }
     h->seq = store_seq + 1;
     h->crc = crc32_buf((const uint8_t *)dst, sizeof presets);
@@ -1210,19 +719,22 @@ static int store_write(uint32_t cal_only) {
     if (!pstore_valid(k) || pstore_page(k)->seq != h->seq) return 2;
     store_seq = h->seq;
     ped_cal_ms = 0;
+    if (!cal_only) set_changed = dr_changed = 0;
     return 0;
 }
 static int presets_commit(void) { return store_write(0); }
 
 /* Pedalwert 0..4095 aus dem ADC-Rohwert; ohne gueltige Kalibrierung voll offen */
 static uint32_t ped_calc(void) {
-    if (!ped_mode || ped_max < ped_min + PED_SPAN) return 4095u;
+    if (!ped_mode && !ped_fx()) return 4095u;
+    if (ped_max < ped_min + PED_SPAN) return ped_fx() == 2u ? 0u : 4095u;      /* range not learned yet: whammy stays in tune */
     const uint32_t v = ped_raw < ped_min ? ped_min : (ped_raw > ped_max ? ped_max : ped_raw);
     return (v - ped_min) * 4095u / (ped_max - ped_min);
 }
 static void ped_sync(void) { ped_val = ped_calc(); send_frame(0xFB, 0x80, ped_val); }   /* nach Preset-Wechsel, Ein/Aus, RT-Neustart */
 
-static void preset_to_blk(const Preset *p) {
+static void preset_to_blk(uint32_t n) {
+    const Preset *p = &presets[n];
     blk[B_AMP].on = p->amp_on ? 1 : 0; blk[B_AMP].type = p->model;
     for (uint32_t j = 0; j < 6; j++) blk[B_AMP].p[j] = p->a[j] > 100 ? 100 : p->a[j];
     blk[B_CAB].on = (set_flags & SF_NO_CAB) ? 0 : 1; blk[B_CAB].type = p->ir;   /* Cab an/aus ist global */
@@ -1232,8 +744,18 @@ static void preset_to_blk(const Preset *p) {
     cab_r = p->rsv[1];
     blk[B_EQ].on = (p->rsv[0] & 1u) ? 0 : 1;                    /* rsv[0] = EQ aus (0 = an, auch fuer aeltere Speicherstaende) */
     for (uint32_t j = 0; j < 3; j++) blk[B_NS].p[j] = p->g[j] > 100 ? 100 : p->g[j];
+    for (uint32_t e = 0; e < N_FX; e++) {
+        const Fx *f = &preset_fx[n][e]; Blk *k = &blk[fx_blk[e]];
+        k->on = f->on; k->type = f->type; k->p[0] = f->p0; k->p[1] = f->p1; k->p[2] = f->p2;
+    }
 }
-static void blk_to_preset(Preset *p) {
+static void fx_live(uint32_t e, Fx *f) {                            /* the block as it sounds now */
+    const Blk *k = &blk[fx_blk[e]];
+    f->on = k->on; f->type = k->type; f->p0 = k->p[0]; f->p1 = (uint8_t)k->p[1]; f->p2 = (uint8_t)k->p[2];
+}
+static void blk_to_preset(uint32_t n) {
+    Preset *p = &presets[n];
+    for (uint32_t e = 0; e < N_FX; e++) fx_live(e, &preset_fx[n][e]);
     p->amp_on = blk[B_AMP].on; p->model = blk[B_AMP].type;
     for (uint32_t j = 0; j < 6; j++) p->a[j] = (uint8_t)blk[B_AMP].p[j];
     p->cab_on = blk[B_CAB].on; p->ir = blk[B_CAB].type;
@@ -1246,7 +768,8 @@ static void blk_to_preset(Preset *p) {
 static void mark_dirty(void) { preset_dirty = 1; draw_preset(); }
 
 static void preset_send_all(void) {
-    ped_sync();                                                     /* zuerst: sonst waere der neue Patch kurz zu laut */
+    fx_send(B_FX);                                                  /* first: decides what the pedal does */
+    ped_sync();                                                     /* vor dem Amp: sonst waere der neue Patch kurz zu laut */
     send_frame(0xFB, 0x87, ped_tgt);
     send_cab_r();
     send_type(B_AMP);
@@ -1255,17 +778,25 @@ static void preset_send_all(void) {
     send_type(B_NS);
     send_type(B_EQ);
     for (uint32_t j = 0; j < 3; j++) send_par(B_NS, j);
+    for (uint32_t e = 1; e < N_FX; e++) fx_send(fx_blk[e]);
 }
 
+static void show_preset(void) {                                     /* preset changed while the effects screen is open */
+    static char b[32]; char *o = b, nm[17];
+    (void)name_get(nm);
+    o = ap(o, "Preset "); o = apl(o, cur_preset + 1); *o++ = ' '; *o++ = ' '; o = ap(o, nm); *o = 0;
+    show_msg(b, WHITE);
+}
 static void preset_select(uint32_t i) {
     cur_preset = i % N_PRESETS;
-    preset_to_blk(&presets[cur_preset]);
+    preset_to_blk(cur_preset);
     if (n_amp && blk[B_AMP].type >= n_amp) blk[B_AMP].type = 0;
     if (n_cab && blk[B_CAB].type >= n_cab) blk[B_CAB].type = 0;
     if (cab_r > n_cab) cab_r = 0;
     preset_dirty = 0;
     if (rt_ok) preset_send_all();
-    draw_preset(); draw_amp(); draw_amp_params(); draw_gate(); draw_cab(); draw_status();
+    draw_preset(); draw_amp(); draw_amp_params(); draw_cab(); draw_fx();
+    if (scr == SCR_FX && !(dbg || stm || brw || ned)) { fx_draw(); show_preset(); }
     leds_update();
 }
 
@@ -1276,8 +807,107 @@ static void show_msg(const char *m, uint16_t col) {
     draw_status();
 }
 
+/* ---- Effects, drums, looper: the one place each value is changed, for the knobs and for the editor. 0 = ok, 1 = refused, nothing changed ---- */
+static uint8_t fx_set(uint32_t e, uint32_t par, uint32_t v) {      /* par 0 on, 1 type, 2..4 values */
+    if (!dsp_ok() || e >= N_FX || par > 4) return 1;
+    Blk *k = &blk[fx_blk[e]];
+    const uint32_t pf = ped_fx();
+    if (par == 0) { if (v > 1) return 1; k->on = (uint8_t)v; send_type(fx_blk[e]); leds_update(); }
+    else if (par == 1) { if (v >= fx_types(e)) return 1; k->type = (uint8_t)v; send_type(fx_blk[e]); }
+    else {
+        if (v < fx_min(e, par - 2) || v > fx_max(e, par - 2)) return 1;
+        k->p[par - 2] = (uint16_t)v; send_par(fx_blk[e], par - 2);
+    }
+    if (ped_fx() != pf) {
+        ped_sync();
+        if (ovl_until && ovl_ped) { ovl_until = 0; draw_status(); }     /* the bar still names the old use of the pedal */
+        if (ped_fx() && ped_max < ped_min + PED_SPAN) show_msg("Move the pedal once from heel to toe", AMBER);
+    }
+    if (scr == SCR_FX && !(dbg || stm || brw || ned)) {
+        if (par == 0) fx_strip();
+        if (e == fx_f / 4u) { if (par < 2) { for (uint32_t j = 0; j < 4; j++) fx_field(j); } else fx_field(par - 1); }
+    }
+    mark_dirty(); draw_field(F_FX + e);
+    return 0;
+}
+static void fx_try(uint32_t e, uint32_t par, uint32_t v) { if (fx_set(e, par, v) && !dsp_ok()) show_msg(MSG_DSP, AMBER); }
+static void fx_turn(uint32_t e, uint32_t j, int su) {              /* knob; j 0 type, 1..3 values */
+    const Blk *k = &blk[fx_blk[e]];
+    if (j == 0) {
+        const int32_t n = (int32_t)fx_types(e); int32_t t = ((int32_t)k->type + su) % n;
+        fx_try(e, 1, (uint32_t)(t < 0 ? t + n : t));
+        return;
+    }
+    const int32_t as = su < 0 ? -su : su, lo = (int32_t)fx_min(e, j - 1), hi = (int32_t)fx_max(e, j - 1);
+    const uint32_t steps = fx_stepped(e, j - 1);
+    if (steps) su = su < 0 ? -10 : 10;                             /* one interval, pattern or note length per step */
+    int32_t v = steps ? ((int32_t)k->p[j - 1] + 5) / 10 * 10 + su : (int32_t)k->p[j - 1] + su * (hi > 100 ? (as >= 4 ? 25 : (as >= 2 ? 10 : 5)) : (as >= 4 ? 4 : (as >= 2 ? 2 : 1)));
+    v = v < lo ? lo : (v > hi ? hi : v);
+    if (v != (int32_t)k->p[j - 1]) fx_try(e, j + 1, (uint32_t)v);
+}
+
+static uint32_t scr_shows(uint32_t w) { return scr == w && !(dbg || stm || brw || ned); }
+static uint8_t drum_set(uint32_t id, uint32_t v) {                 /* id as in SSET: 12 on, 13 pattern, 14 tempo, 15 level */
+    if (!dsp_ok()) return 1;
+    if (id == 12) { if (v > 1) return 1; if (v != dr_on) dr_phase = 0; dr_on = v; }
+    else if (id == 13) { if (v >= N_PATTERNS) return 1; if (v != dr_pat) dr_changed = 1; dr_pat = v; }
+    else if (id == 14) { if (v < BPM_MIN || v > BPM_MAX) return 1; if (v != dr_bpm) dr_changed = 1; dr_bpm = v; }
+    else { if (v > 100) return 1; if (v != dr_lvl) dr_changed = 1; dr_lvl = v; }
+    send_frame(0xFB, (uint8_t)(0x8A + id - 12), v);
+    if (scr_shows(SCR_DRUM)) { if (id == 12) drum_state(); else drum_field(id == 13 ? 1 : (id == 14 ? 0 : 2)); }
+    if (id == 12) draw_preset();
+    return 0;
+}
+static void drum_try(uint32_t id, uint32_t v) { if (drum_set(id, v) && !dsp_ok()) show_msg(MSG_DSP, AMBER); }
+
+static uint8_t loop_act(uint32_t a) {                              /* 1 main, 2 stop, 3 undo/redo, 4 clear */
+    if (!dsp_ok() || !lp_state || a < 1 || a > 4) return 1;
+    if (a != 1 && lp_state == 1) return 0;                          /* nothing recorded: nothing to do */
+    if (a == 3 && !lp_flags) return 0;
+    send_frame(0xFB, 0x8E, a);
+    return 0;
+}
+static uint8_t loop_set_level(uint32_t v) {
+    if (!dsp_ok() || !lp_state || v > 100) return 1;
+    if (v != lp_lvl) dr_changed = 1;
+    lp_lvl = v; send_frame(0xFB, 0x8F, v);
+    if (scr_shows(SCR_LOOP)) loop_level();
+    return 0;
+}
+static void loop_try(uint32_t a) { if (loop_act(a)) show_msg(dsp_ok() ? "Looper memory not available" : MSG_DSP, AMBER); }
+
+/* Tap tempo. Returns the time of one beat in ms once two taps are known, otherwise 0. A tap that does not fit starts again. */
+static uint32_t tap_ms(void) {
+    static uint32_t last, sum, cnt;
+    const uint32_t d = g_ms - last;
+    last = g_ms;
+    if (d < 150u) return 0;
+    if (d > 2000u) { sum = cnt = 0; return 0; }
+    if (cnt) { const uint32_t avg = sum / cnt; if (d > avg + avg / 3u || d + avg / 3u < avg) sum = cnt = 0; }
+    if (cnt == 4) { sum -= sum / 4u; cnt = 3; }
+    sum += d; cnt++;
+    return sum / cnt;
+}
+static void tap_drums(uint32_t ms) {
+    uint32_t b = (60000u + ms / 2u) / ms;
+    drum_try(14, b < BPM_MIN ? BPM_MIN : (b > BPM_MAX ? BPM_MAX : b));
+}
+static void tap_press(void) {                                      /* main view and effects: delay time, and the drums while they play */
+    const uint32_t dly = blk[B_DLY].on || (scr == SCR_FX && fx_f / 4u == 3u);
+    if (!dsp_ok()) { show_msg(MSG_DSP, AMBER); return; }
+    if (!dly && !dr_on) { show_msg("TAP needs the DELAY or the drums on", AMBER); return; }
+    const uint32_t ms = tap_ms();
+    if (!ms) { show_msg("TAP ...", dly ? C_DELAY : C_DRUM); return; }
+    if (dly) { uint32_t t = ms; while (t > 1000u) t /= 2u; fx_try(3, 2, t); }
+    if (dr_on) tap_drums(ms);
+    static char b[32]; char *o = b;
+    if (dly) { o = ap(o, "Delay "); o = apl(o, blk[B_DLY].p[0]); o = ap(o, " ms   "); }
+    o = apl(o, (60000u + ms / 2u) / ms); o = ap(o, " BPM"); *o = 0;
+    show_msg(b, dly ? C_DELAY : C_DRUM);
+}
+
 static void preset_save_current(void) {
-    blk_to_preset(&presets[cur_preset]);
+    blk_to_preset(cur_preset);
     int r = presets_commit();
     if (r == 0) { preset_dirty = 0; show_msg("Preset saved", GREEN); }
     else show_msg(r == 1 ? "No flash for presets" : "Save failed", RED);
@@ -1333,8 +963,8 @@ static void names_fetch(void) {
             }
         }
     }
-    if (blk[B_AMP].type >= n_amp) blk[B_AMP].type = 0;
-    if (blk[B_CAB].type >= n_cab) blk[B_CAB].type = 0;
+    if (n_amp && blk[B_AMP].type >= n_amp) blk[B_AMP].type = 0;      /* no list yet (the DSP restarts after an update): keep the choice */
+    if (n_cab && blk[B_CAB].type >= n_cab) blk[B_CAB].type = 0;
     send_type(B_AMP);
     send_type(B_CAB);
     draw_amp();
@@ -1554,24 +1184,27 @@ static void midi_poll(void) {
 static void ped_set_mode(uint32_t m) {
     ped_mode = m ? 1u : 0u;                                         /* die Kalibrierung bleibt erhalten */
     ped_sync();
-    draw_status();
+    draw_preset();
 }
 
 
 /* Einstellungen lesen/setzen (Editor):
- *   16 SGET -> 56 + 13 Bytes: eq_on cab_r ped_tgt flags midi_ch ped_mode view n_cab tun_hz_hi tun_hz_lo tun_conf tun_fresh in_trim+20
+ *   16 SGET -> 56 + 19 Bytes: eq_on cab_r ped_tgt flags midi_ch ped_mode view n_cab tun_hz_hi tun_hz_lo tun_conf tun_fresh in_trim+20
+ *        drum_on pattern bpm_hi bpm_lo drum_level pattern_count (0 = DSP firmware older than v0.5 or not known yet)
  *        flags: 1 MIDI send PC AUS, 2 receive PC AUS, 4 CC AUS, 8 Cab-Sim AUS, 16 Grossanzeige; view: 0 normal, 1 Debug, 2 Tuner
  *   17 SSET id hi lo -> 57 status (0 ok, 1 ungueltig/nicht moeglich)
  *        id 0 EQ an, 1 CAB R (0 = wie links, 1..n_cab), 2 Pedal-Ziel (0 Ausgang, 1 Eingang), 3 MIDI send PC, 4 MIDI receive PC, 5 MIDI CC,
  *        6 Cab-Sim global, 7 Grossanzeige, 8 MIDI-Kanal (0..15, 16 = Omni), 9 Tuner an/aus, 10 Einstellungen+Presets im Flash speichern,
- *        11 Eingangspegel (dB + 20, 0..40) */
+ *        11 Eingangspegel (dB + 20, 0..40), 12 drums on, 13 pattern, 14 tempo, 15 drum level */
 static void sx_sget(void) {
-    uint8_t d[16], *q = d;
+    uint8_t d[24], *q = d;
     const uint32_t fresh = tun_ms && (uint32_t)(g_ms - tun_ms) < 600u && dbg == 2;
     *q++ = (uint8_t)blk[B_EQ].on; *q++ = (uint8_t)(cab_r & 0x7Fu); *q++ = (uint8_t)ped_tgt; *q++ = (uint8_t)(set_flags & 31u);
     *q++ = (uint8_t)midi_ch; *q++ = (uint8_t)ped_mode; *q++ = (uint8_t)(dbg == 2 ? 2 : (dbg ? 1 : 0)); *q++ = (uint8_t)n_cab;
     *q++ = fresh ? (uint8_t)((tun_hz10 >> 7) & 0x7Fu) : 0; *q++ = fresh ? (uint8_t)(tun_hz10 & 0x7Fu) : 0; *q++ = fresh ? (uint8_t)(tun_conf & 0x7Fu) : 0; *q++ = (uint8_t)fresh;
     *q++ = (uint8_t)(in_trim + IN_TRIM_MAX);
+    *q++ = (uint8_t)dr_on; *q++ = (uint8_t)dr_pat; *q++ = (uint8_t)(dr_bpm >> 7); *q++ = (uint8_t)(dr_bpm & 0x7Fu); *q++ = (uint8_t)dr_lvl;
+    *q++ = dsp_ok() ? N_PATTERNS : 0;
     sx_reply(0x56, d, (uint32_t)(q - d));
 }
 static uint8_t sx_sset(uint32_t id, uint32_t v) {
@@ -1590,17 +1223,62 @@ static uint8_t sx_sset(uint32_t id, uint32_t v) {
     case 7:
         if (v) set_flags |= SF_BIG; else set_flags &= ~SF_BIG;
         set_changed = 1; edit_until = 0;
-        if (!(dbg || stm || brw || ned)) draw_all();
+        if (!MODAL()) draw_all();
         return 0;
     case 8: if (v > 16) return 1; midi_ch = v; set_changed = 1; return 0;
     case 9:
         if (v) { if (dbg == 2) return 0; if (dbg || stm || brw || ned) return 1; tun_open(); }
         else if (dbg == 2) tun_close();
         return 0;
-    case 10: { int r = presets_commit(); if (!r) set_changed = 0; return r ? 1 : 0; }
+    case 10: return presets_commit() ? 1 : 0;
     case 11: if (v > 2u * IN_TRIM_MAX) return 1; in_trim = (int32_t)v - IN_TRIM_MAX; send_in_trim(); set_changed = 1; if (stm) stm_draw(); return 0;
+    case 12: case 13: case 14: case 15: return drum_set(id, v);
     default: return 1;
     }
+}
+
+/* 18 FXGET, 19 FXSET, 1A FXPUT, 1B LOOP: docs/EFFECTS_LOOPER.md. Record = 5 x (on type p0_hi p0_lo p1 p2) */
+static void rx_poll(void);
+static uint32_t sx_effects(const uint8_t *in, uint32_t n) {         /* 1 = answered */
+    if (in[4] == 0x18 && n >= 7 && (in[5] < N_PRESETS || in[5] == 0x7Fu)) {
+        uint8_t d[1 + 6 * N_FX], *q = d;
+        *q++ = dsp_ok() ? (dsp_old() ? 1 : 2) : 0;
+        for (uint32_t e = 0; e < N_FX; e++) {
+            Fx f;
+            if (in[5] == 0x7Fu) fx_live(e, &f); else f = preset_fx[in[5]][e];
+            *q++ = f.on; *q++ = f.type; *q++ = (uint8_t)(f.p0 >> 7); *q++ = (uint8_t)(f.p0 & 0x7Fu); *q++ = f.p1; *q++ = f.p2;
+        }
+        sx_reply(0x58, d, sizeof d);
+    } else if (in[4] == 0x19 && n >= 10) {
+        const uint8_t st = fx_set(in[5], in[6], ((uint32_t)in[7] << 7) | in[8]);
+        sx_reply(0x59, &st, 1);
+    } else if (in[4] == 0x1A) {
+        Fx f[N_FX];
+        uint8_t st = (dsp_ok() && n == 7u + 6u * N_FX && in[5] < N_PRESETS) ? 0 : 1;
+        for (uint32_t e = 0; e < N_FX && !st; e++) {                 /* check everything first: a bad record changes nothing */
+            const uint8_t *s = &in[6 + 6 * e];
+            f[e].on = s[0]; f[e].type = s[1]; f[e].p0 = (uint16_t)((uint32_t)s[2] << 7 | s[3]); f[e].p1 = s[4]; f[e].p2 = s[5];
+            if (!fx_valid(e, &f[e])) st = 1;
+        }
+        if (!st) {
+            for (uint32_t e = 0; e < N_FX; e++) preset_fx[in[5]][e] = f[e];
+            if (in[5] == cur_preset) preset_select(cur_preset);      /* like PSET: the current preset is loaded again */
+        }
+        sx_reply(0x5A, &st, 1);
+    } else if (in[4] == 0x1B && n >= 9) {
+        const uint32_t a = in[5], st0 = lp_state, fl0 = lp_flags;
+        uint8_t st = 0;
+        if (a == 5) st = loop_set_level(((uint32_t)in[6] << 7) | in[7]);
+        else if (a) {
+            st = loop_act(a);
+            const uint32_t t0 = g_ms;                                /* the DSP reports the new state within a few ms */
+            while (!st && lp_state == st0 && lp_flags == fl0 && !(a > 1 && st0 == 1) && !(a == 3 && !fl0) && !(a == 2 && st0 == 5) && (uint32_t)(g_ms - t0) < 40u) { delay_ms(1); rx_poll(); }
+        }
+        const uint32_t pos = lp_pos_now(), len = lp_len_now();
+        const uint8_t d[8] = {st, (uint8_t)lp_state, (uint8_t)(pos >> 7), (uint8_t)(pos & 0x7Fu), (uint8_t)(len >> 7), (uint8_t)(len & 0x7Fu), (uint8_t)lp_lvl, (uint8_t)(lp_state ? lp_flags : 0u)};
+        sx_reply(0x5B, d, sizeof d);
+    } else return 0;
+    return 1;
 }
 
 static uint32_t sx_last_ms, sx_rt_ms;       /* letzter SysEx-Befehl; letzter durchgereichter RT-Rahmen (Upload) */
@@ -1664,13 +1342,15 @@ static void sysex_service(void) {
         sx_reply(0x54, &st, 1);
     } else if (in[4] == 0x15 && n >= 7) {                       /* PCAP idx: aktuellen Zustand in Slot idx (ohne Flash) -> 55 */
         uint8_t st = in[5] < N_PRESETS ? 0 : 1;
-        if (!st) { blk_to_preset(&presets[in[5]]); if (in[5] == cur_preset) { preset_dirty = 0; draw_preset(); } }
+        if (!st) { blk_to_preset(in[5]); if (in[5] == cur_preset) { preset_dirty = 0; draw_preset(); } }
         sx_reply(0x55, &st, 1);
     } else if (in[4] == 0x16) {
         sx_sget();
     } else if (in[4] == 0x17 && n >= 9) {
         uint8_t st = sx_sset(in[5], ((uint32_t)in[6] << 7) | in[7]);
         sx_reply(0x57, &st, 1);
+    } else if (in[4] >= 0x18 && in[4] <= 0x1B && in[n - 1] == 0xF7 && sx_effects(in, (uint32_t)n)) {
+        /* answered */
     } else if (in[4] >= 0x30 && in[4] <= 0x34 && in[n - 1] == 0xF7) {
         const uint32_t rl = dec7(&in[5], (uint32_t)n - 6u, raw);
         fw_cmd(in[4], raw, rl);
@@ -1696,24 +1376,16 @@ static void sysex_service(void) {
     }
 }
 
-static void draw_all(void) {
-    fill_rect(0, 0, 320, 240, BLACK);
-    big_force = 1;
-    draw_preset();
-    if (BIG_ON()) return;
-    draw_amp_params();
-    draw_amp();
-    draw_cab();
-    draw_status();
-    meters_draw(1);
-}
-
-static void edit_touch(void) {                                      /* Bedienung in der Grossanzeige: Edit-Ansicht zeigen bzw. Zeit verlaengern */
-    if (!(set_flags & SF_BIG) || dbg || stm || brw || ned) return;
+/* A control was touched: show the edit view, or keep it for longer. 1 = it was not there yet: nobody could see what is selected, so this touch changes nothing else */
+static uint32_t edit_touch(void) {
+    if (MODAL()) return 0;
     const uint32_t was = edit_until;
     edit_until = (g_ms + EDIT_MS) | 1u;
-    if (!was) draw_all();
+    if (was) return 0;
+    if (set_flags & SF_BIG) draw_all(); else draw_top();
+    return 1;
 }
+static uint32_t lp_evt;                      /* looper state changed: draw it */
 static void rx_poll(void) {
     static uint8_t win[4];
     while (rxr != rxw) {
@@ -1727,19 +1399,42 @@ static void rx_poll(void) {
         }
         if (win[0] == 0xE7 && win[1] < 0x80 && win[2] < 0x80 && win[3] < 0x80) { tun_hz10 = ((uint32_t)win[1] << 7) | win[2]; tun_conf = win[3]; tun_ms = g_ms | 1u; }   /* Tuner */
         if (win[0] == 0xE8 && win[1] < 0x80 && win[2] < 0x80 && win[3] == 0) {                        /* RT-Version */
-            if (!rt_ver_ok || rt_vmaj != win[1] || rt_vmin != win[2]) { rt_vmaj = win[1]; rt_vmin = win[2]; rt_ver_ok = 1; if (stm) stm_draw(); }
+            if (!rt_ver_ok || rt_vmaj != win[1] || rt_vmin != win[2]) { rt_vmaj = win[1]; rt_vmin = win[2]; rt_ver_ok = 1; for (uint32_t e = 0; e < N_FX; e++) if (blk[fx_blk[e]].type >= fx_ntype5[e]) send_type(fx_blk[e]); if (!dsp_ok()) dr_on = lp_state = 0; if (stm) stm_draw(); else if (scr_shows(scr) && scr) scr_draw(); }
         }
+        if (win[0] == 0xE9 && win[1] < 6 && win[2] < 0x80 && win[3] < 0x80) {                        /* looper: state, position, flags */
+            const uint32_t ch = win[1] != lp_state || win[3] != lp_flags;
+            if (win[1] == 2 && lp_state != 2) lp_t0 = g_ms;
+            lp_state = win[1]; lp_pos = win[2]; lp_flags = win[3] & 3u;
+            if (lp_state < 2) lp_len = 0;
+            if (ch) lp_evt = 1;
+        }
+        if (win[0] == 0xEA && win[1] < 0x80 && win[2] < 0x80 && win[3] == 0) lp_len = (uint32_t)win[1] << 7 | win[2];   /* loop length, 0.1 s */
         if (win[0] == 0xE6 && win[1] < 0x80 && win[2] < 0x80 && win[3] == 0) m_load = win[1];   /* Rechenlast in % */
         if (win[0] == 0xAA && win[1] == 0xAA && win[2] == 0 && win[3] == 0) {
             rt_ok = 0; /* triggert (erneutes) Laden */
             hs_tries = 0xFFFFu;
             names_dirty = 1;
+            rt_ver_ok = 0; lp_state = lp_flags = lp_len = 0; lp_evt = 1;   /* the DSP restarted: a loop is gone, its version is asked again */
         }
     }
 }
 
 static const uint8_t mat_row_pin[2] = {7, 5};
 static uint32_t last_dbg;
+
+/* The right footswitch sets the length of a loop, so its edge is looked for more often than once per main loop and the looper is told at
+ * once; a contact that bounces is ignored for 25 ms. Everything else is done by the main loop. */
+static uint8_t f2_now = 1;
+static uint32_t f1_ms, f2_ms, lp_foot;         /* lp_foot: 1 = refused, 2 = leave the looper */
+static void foot_fast(void) {
+    const uint8_t v = (uint8_t)rd(GPIOB_BASE, 11);
+    if (v == f2_now || (uint32_t)(g_ms - f2_ms) < 25u) return;
+    f2_now = v; f2_ms = g_ms;
+    if (v || !scr_shows(SCR_LOOP)) return;
+    if (!rd(GPIOA_BASE, 8)) lp_foot = 2;
+    else if (loop_act(1)) lp_foot = 1;
+}
+static void scan_wait(void) { foot_fast(); delay_ms(1); foot_fast(); delay_ms(1); foot_fast(); }   /* 2 ms for the button matrix */
 
 int main(void) {
     clock_init();
@@ -1790,16 +1485,16 @@ int main(void) {
     }
 
     presets_init();
-    preset_to_blk(&presets[cur_preset]);
+    preset_to_blk(cur_preset);
     lcd_init();
-    fill_rect(0, 0, 320, 240, BLACK);                       /* ganzer Hintergrund im Monokai-Grau, auch hinter dem Text */
+    fill_rect(0, 0, 320, 240, BLACK);                       
     /* Splashscreen: Wortmarke, solange der Rest startet */
     const uint32_t splash_t0 = g_ms;
-    text_px(16, 80, "Open", GREEN, BLACK, 4, 4);
-    text_px(144, 80, "GE150", WHITE, BLACK, 4, 5);
-    rect(16, 150, 288, 2, GREEN);
-    text_px(28, 164, "open firmware for the Mooer GE150", GREY, BLACK, 1, 33);
-    { char vs[12], *vo = vs; *vo++ = 'v'; vo = apl(vo, FW_VMAJOR); *vo++ = '.'; vo = apl(vo, FW_VMINOR); *vo = 0; text_px(160 - 4 * slen(vs), 214, vs, GREY, BLACK, 1, slen(vs)); }
+    box(&FXL, 0, 70, 142, 42, RIGHT, "Open", C_AMP, BLACK);
+    box(&FXL, 148, 70, 172, 42, LEFT, "GE150", WHITE, BLACK);
+    rect(40, 122, 240, 3, C_AMP);
+    box(FSMALL, 0, 134, 320, 20, MID, "Open firmware for the Mooer GE150", GREY, BLACK);
+    { char vs[12], *vo = vs; *vo++ = 'v'; vo = ap_ver(vo); *vo = 0; box(FSMALL, 0, 214, 320, 16, MID, vs, GREY, BLACK); }
     adc_init();
     uart_init();
     leds_update();
@@ -1815,8 +1510,7 @@ int main(void) {
     usb_init();
 
     uint32_t last_hs = 0, last_adc = 0, last_usb = 0, last_meter = 0;
-    uint8_t eb_u = 1, bo = 1, bu = 1, fl = 1, fr = 1, mrow[6] = {1, 1, 1, 1, 1, 1};
-    (void)eb_u;
+    static uint8_t bo = 1, bu = 1, fl = 1, fr = 1, mrow[6] = {1, 1, 1, 1, 1, 1};
 
     while (1) {
         g_heartbeat++;
@@ -1845,16 +1539,33 @@ int main(void) {
         }
 
         /* Encoder oben: Wert des gewaehlten Felds (Modell, Cab-IR oder Regler); ganze Rasten seit dem letzten Durchlauf */
-        const int32_t su = enc_take(&enc_u);
+        int32_t su = enc_take(&enc_u);
         if (su && dbg == 2) tun_close();
-        if (su) edit_touch();
+        if (su && edit_touch()) su = 0;
         if (su && ned) {
             ned_step((int)su);
         } else if (su && brw) {
             brw_step((int)su);
         } else if (su && stm) {
             stm_change((int)su, 0);
-        } else if (su && !dbg) {
+        } else if (su && dbg) {
+            /* debug view: nothing to turn */
+        } else if (su && scr == SCR_FX) {
+            fx_turn(fx_f / 4u, fx_f % 4u, (int)su);
+        } else if (su && scr == SCR_DRUM) {
+            const int32_t as = su < 0 ? -su : su, st = su * (as >= 4 ? 4 : (as >= 2 ? 2 : 1));
+            if (dr_sel == 1) { const int32_t t = ((int32_t)dr_pat + su) % (int32_t)N_PATTERNS; drum_try(13, (uint32_t)(t < 0 ? t + (int32_t)N_PATTERNS : t)); }
+            else {
+                const int32_t lo = dr_sel ? 0 : (int32_t)BPM_MIN, hi = dr_sel ? 100 : (int32_t)BPM_MAX, v = (int32_t)(dr_sel ? dr_lvl : dr_bpm) + st;
+                drum_try(dr_sel ? 15 : 14, (uint32_t)(v < lo ? lo : (v > hi ? hi : v)));
+            }
+        } else if (su && scr == SCR_LOOP) {
+            const int32_t v = (int32_t)lp_lvl + su * 2;
+            if (loop_set_level((uint32_t)(v < 0 ? 0 : (v > 100 ? 100 : v)))) loop_try(0);   /* not available: say why */
+        } else if (su) {
+            if (sel_par >= F_FX) {
+                fx_turn(sel_par - F_FX, 0, (int)su);             /* effect block: type */
+            } else
             if (sel_par == 8) {                                  /* rechte IR: 0 = wie links, 1..n = IR */
                 const int32_t n = (int32_t)n_cab + 1;
                 int32_t t = ((int32_t)cab_r + su) % n;
@@ -1886,9 +1597,9 @@ int main(void) {
             }
         }
         /* Encoder unten: Feld waehlen (positiv = naechstes Feld) */
-        const int32_t sl = enc_take(&enc_l);
+        int32_t sl = enc_take(&enc_l);
         if (sl && dbg == 2) tun_close();
-        if (sl) edit_touch();
+        if (sl && edit_touch()) sl = 0;
         if (sl && ned) {
             ned_move((int)sl);
         } else if (sl && brw) {
@@ -1897,16 +1608,20 @@ int main(void) {
             int32_t c = ((int32_t)stm_sel + sl) % N_SET;
             if (c < 0) c += N_SET;
             stm_sel = (uint32_t)c; stm_draw();
-        } else if (sl && !dbg) {
-            static const uint8_t sel_order[N_VP] = {0, 1, 8, 2, 3, 4, 5, 6, 7};   /* Modell, CAB L, CAB R, dann Gain..Treb, Patch */
-            const uint32_t old = sel_par;
-            int32_t pos = 0;
-            for (int32_t i = 0; i < (int32_t)N_VP; i++) if (sel_order[i] == sel_par) pos = i;
-            pos = (pos + sl) % (int32_t)N_VP;
-            if (pos < 0) pos += N_VP;
-            sel_par = sel_order[pos];
-            draw_sel(old, 0);
-            draw_sel(sel_par, 1);
+        } else if (sl && dbg) {
+            /* debug view: nothing to turn */
+        } else if (sl && scr == SCR_FX) {                        /* runs through all fields of all five blocks */
+            const uint32_t old = fx_f, n = 4u * N_FX;
+            fx_f = (uint32_t)(((int32_t)fx_f + sl % (int32_t)n + (int32_t)n) % (int32_t)n);
+            if (old / 4u != fx_f / 4u) fx_draw(); else { fx_field(old % 4u); fx_field(fx_f % 4u); }
+        } else if (sl && scr == SCR_DRUM) {
+            const uint32_t old = dr_sel;
+            dr_sel = (uint32_t)(((int32_t)dr_sel + sl % 3 + 3) % 3);
+            drum_field(old); drum_field(dr_sel);
+        } else if (sl && scr == SCR_LOOP) {
+            /* looper: nothing to select */
+        } else if (sl) {
+            sel_move((int)sl);
         }
         /* Encoder-Taster oben: Browser oeffnen (Modelle, bei gewaehlter Cab-IR die IRs); im Browser: laden */
         uint8_t t1 = (uint8_t)rd(GPIOC_BASE, 3);
@@ -1918,10 +1633,19 @@ int main(void) {
                 ned_close(1);
             } else if (!t1 && brw) {
                 brw_close(1);
-                if (mark_dirty_pending) { mark_dirty_pending = 0; mark_dirty(); }
             } else if (!t1 && stm) {
                 stm_change(0, 1);
+            } else if (!t1 && scr == SCR_FX) {
+                fx_try(fx_f / 4u, 0, blk[fx_blk[fx_f / 4u]].on ? 0 : 1);
+            } else if (!t1 && scr == SCR_DRUM) {
+                drum_try(12, !dr_on);
+            } else if (!t1 && scr == SCR_LOOP) {
+                loop_try(1);
+            } else if (!t1 && !dbg && sel_par >= F_FX) {
+                edit_until = (g_ms + EDIT_MS) | 1u;              /* coming back: the edit view, to see what was chosen */
+                fx_open((sel_par - F_FX) * 4u);
             } else if (!t1 && !dbg) {
+                edit_until = (g_ms + EDIT_MS) | 1u;
                 brw_open(sel_par == 8 ? 2u : (sel_par == 1 ? 1u : 0u));
             }
         }
@@ -1937,14 +1661,18 @@ int main(void) {
                 brw_close(0);                                    /* unten klicken: Browser abbrechen */
             } else if (!t2 && stm) {
                 stm_close();
-            } else if (!t2 && !dbg && !stm && BIG_ON()) {
-                edit_touch();                                    /* Grossanzeige: erster Klick zeigt nur die Edit-Ansicht */
+            } else if (!t2 && scr) {
+                if (!dbg) scr_close();
+            } else if (!t2 && !dbg && edit_touch()) {
+                /* first click: only shows the edit view */
+            } else if (!t2 && !dbg && sel_par >= F_FX) {
+                fx_try(sel_par - F_FX, 0, blk[field_blk(sel_par)].on ? 0 : 1);
             } else if (!t2 && !dbg && sel_par == 8) {
                 cab_r = cab_r ? 0 : (uint32_t)blk[B_CAB].type + 1u;   /* rechts getrennt / wie links */
                 send_cab_r(); draw_cab(); mark_dirty();
             } else if (!t2 && !dbg) {
                 if (sel_par != 7) {                              /* Patch-Pegel hat keinen Schalter */
-                    const uint32_t bi = sel_par == 3 ? B_NS : (sel_par >= 4 ? B_EQ : (sel_par == 1 ? B_CAB : B_AMP));   /* Gain/Modell: NAM, Gate: NS, Bass..Treble: EQ, IR: Cab */
+                    const uint32_t bi = field_blk(sel_par);       /* model, gain: AMP; gate; bass..treble: EQ; IR: CAB */
                     blk[bi].on ^= 1u;
                     if (bi == B_CAB) cab_sync();
                     send_type(bi);
@@ -1954,38 +1682,64 @@ int main(void) {
                 }
             }
         }
-        /* Fusstaster: links Preset runter, rechts Preset hoch */
-        uint8_t f1 = (uint8_t)rd(GPIOA_BASE, 8);
-        static uint32_t fl_t0, fl_pend;                              /* linker Fusstaster: kurz = Preset runter (beim Loslassen), lang = Tuner */
-        if (f1 != fl) {
-            fl = f1;
-            if (!f1) {                                               /* gedrueckt */
+        /* Footswitches. Main view and effects: left = preset down, held = tuner; right = preset up, held = looper (both on release).
+         * Drums: left = tap tempo, right = start/stop. Looper: right = main action at once (foot_fast), left see below. */
+        static uint32_t fl_t0, fl_pend, fr_t0, fr_pend;
+        const uint32_t menu = dbg || stm || brw || ned, feet = menu ? 0 : (scr == SCR_DRUM ? 2u : (scr == SCR_LOOP ? 3u : 1u));
+        foot_fast();
+        const uint8_t f1 = (uint8_t)rd(GPIOA_BASE, 8), f2 = f2_now;
+        if (f1 != fl && (uint32_t)(g_ms - f1_ms) >= 25u) {
+            fl = f1; f1_ms = g_ms;
+            if (!f1) {
+                fl_t0 = g_ms; fl_pend = 0;
                 if (dbg == 2) tun_close();
-                else if (!brw && !ned && !stm && !dbg) { fl_t0 = g_ms; fl_pend = 1; }
-            } else if (fl_pend) {                                    /* vor Ablauf losgelassen: kurzer Druck */
-                fl_pend = 0;
+                else if (feet == 1u) fl_pend = 1;
+                else if (feet == 2u) { const uint32_t ms = tap_ms(); if (ms) tap_drums(ms); }
+                else if (feet == 3u) { if (lp_state == 2) loop_try(2); else if (lp_state > 2) fl_pend = 3; }   /* recording: the moment counts */
+            } else if (fl_pend == 1u && feet == 1u) {
                 preset_select(cur_preset + N_PRESETS - 1u);
                 midi_pc_out();
+            } else if (fl_pend == 3u && feet == 3u && lp_state != 5) {
+                loop_try(2);
             }
+            if (f1) { fl_pend = 0; if (lp_hold) { lp_hold = 0; if (scr_shows(SCR_LOOP)) loop_foot(); } }
         }
-        if (fl_pend && !f1 && (uint32_t)(g_ms - fl_t0) >= 700u) {    /* lang gehalten: Tuner */
+        if (fl_pend == 1u && !fl && (uint32_t)(g_ms - fl_t0) >= 700u) {
             fl_pend = 0;
-            if (!(dbg || stm || brw || ned)) tun_open();
+            if (!menu) tun_open();
         }
-        uint8_t f2 = (uint8_t)rd(GPIOB_BASE, 11);
+        if (fl_pend == 3u && !fl && feet == 3u) {
+            const uint32_t t = (uint32_t)(g_ms - fl_t0);
+            if (lp_state != 5) { if (t >= LP_UNDO_MS) { fl_pend = 0; loop_try(3); } }
+            else if (t >= LP_CLEAR_MS) { fl_pend = 0; lp_hold = 0; loop_try(4); loop_foot(); }
+            else if (t >= 400u) { const uint32_t h = 4u + (t - 400u) * 24u / (LP_CLEAR_MS - 400u) * 4u; if (h != lp_hold) { lp_hold = h; loop_foot(); } }
+        }
         if (f2 != fr) {
             fr = f2;
-            if (!f2 && dbg == 2) tun_close();
-            else if (!f2 && !brw && !ned && !stm && !dbg) {
-                preset_select(cur_preset + 1u);
-                midi_pc_out();
+            if (!f2) {
+                fr_t0 = g_ms; fr_pend = 0;
+                if (dbg == 2) tun_close();
+                else if (feet == 1u) fr_pend = 1;
+                else if (feet == 2u) drum_try(12, !dr_on);
+            } else if (fr_pend) {
+                fr_pend = 0;
+                if (feet == 1u) { preset_select(cur_preset + 1u); midi_pc_out(); }
             }
         }
+        if (fr_pend && !f2 && (uint32_t)(g_ms - fr_t0) >= 700u) {
+            fr_pend = 0;
+            if (feet == 1u) scr_open(SCR_LOOP);
+        }
+        if (lp_foot) {                                               /* set by foot_fast() */
+            const uint32_t w = lp_foot; lp_foot = 0;
+            if (w == 2u) { fl_pend = 0; scr_close(); }
+            else show_msg(dsp_ok() ? "Looper memory not available" : MSG_DSP, AMBER);
+        }
 
-        /* Matrix: nur TAP (M2) und RHYTHM (M1) auswerten */
+        /* Button matrix: 0 SAVE, 1 RHYTHM, 2 TAP, 3 PLAY, 4 EXP, 5 SYSTEM */
         uint8_t now[6];
         GPIO_BRR(GPIOA_BASE) = 1u << mat_row_pin[0];
-        delay_ms(2);
+        scan_wait();
         now[0] = (uint8_t)rd(GPIOD_BASE, 2);
         now[1] = (uint8_t)rd(GPIOC_BASE, 4);
         now[2] = (uint8_t)rd(GPIOC_BASE, 12);
@@ -1993,7 +1747,7 @@ int main(void) {
         /* Spalten (Entprell-Kondensatoren!) erst wieder hoch warten, sonst erscheint z. B. TAP (Zeile 1) auch als SYSTEM (Zeile 2) */
         for (uint32_t w = 0; w < 10 && !(rd(GPIOD_BASE, 2) && rd(GPIOC_BASE, 4) && rd(GPIOC_BASE, 12)); w++) delay_ms(1);
         GPIO_BRR(GPIOC_BASE) = 1u << mat_row_pin[1];
-        delay_ms(2);
+        scan_wait();
         now[3] = (uint8_t)rd(GPIOD_BASE, 2);
         now[4] = (uint8_t)rd(GPIOC_BASE, 4);
         now[5] = (uint8_t)rd(GPIOC_BASE, 12);
@@ -2015,23 +1769,31 @@ int main(void) {
                     if (!cur[i]) tun_close();                /* Tuner: jede Taste beendet ihn */
                 } else if (dbg || stm) {
                     /* in Menue und Debug-Ansicht sonst keine Wirkung */
-                } else if (!cur[i] && (i == 1 || i == 2) && n_cab) {
-                    edit_touch();
-                    uint32_t t = blk[B_CAB].type;
-                    t = (i == 2) ? (t + 1) % n_cab : (t + n_cab - 1) % n_cab;
-                    blk[B_CAB].type = (uint8_t)t;
-                    send_type(B_CAB);
-                    draw_cab();
-                    mark_dirty();
-                } else if (!cur[i] && i == 0) {
-                    ned_open();                              /* SAVE: Namen bearbeiten und speichern */
-                } else if (!cur[i] && i == 3) {
-                    edit_touch();
-                    blk[B_NS].on ^= 1u;                      /* PLAY: Gate an/aus */
-                    send_type(B_NS); draw_gate(); leds_update(); mark_dirty();
-                } else if (!cur[i] && i == 4) {
-                    edit_until = 0; set_flags ^= SF_BIG; set_changed = 1;    /* EXP: grosser Anzeigemodus (Zahl + Name) an/aus */
-                    draw_all();
+                } else if (cur[i]) {
+                    /* released */
+                } else if (i == 1) {                                 /* RHYTHM: drums -> looper -> back */
+                    if (scr == SCR_LOOP) scr_close(); else scr_open(scr == SCR_DRUM ? SCR_LOOP : SCR_DRUM);
+                } else if (i == 2) {                                 /* TAP */
+                    if (scr == SCR_LOOP) loop_try(3);
+                    else if (scr == SCR_DRUM) { const uint32_t ms = tap_ms(); if (ms) tap_drums(ms); }
+                    else tap_press();
+                } else if (i == 0) {                                 /* SAVE */
+                    if (scr == SCR_DRUM || scr == SCR_LOOP) { const int r = presets_commit(); show_msg(r ? "Save failed" : "Settings saved", r ? RED : GREEN); }
+                    else ned_open();
+                } else if (i == 3) {                                 /* PLAY: the main action of the screen; otherwise the gate */
+                    if (scr == SCR_LOOP) loop_try(1);
+                    else if (scr == SCR_DRUM) drum_try(12, !dr_on);
+                    else {
+                        if (set_flags & SF_BIG) edit_touch();
+                        blk[B_NS].on ^= 1u;
+                        send_type(B_NS); draw_gate(); leds_update(); mark_dirty();
+                        show_msg(blk[B_NS].on ? "Gate on" : "Gate off", C_GATE);
+                    }
+                } else if (scr) {                                    /* EXP: from any screen back to the main view ... */
+                    scr_close();
+                } else {                                             /* ... and there the big view on/off */
+                    edit_until = 0; ovl_until = 0; set_flags ^= SF_BIG; set_changed = 1;
+                    ui_back();
                 }
             }
         }
@@ -2045,13 +1807,13 @@ int main(void) {
             if (d >= 2) {
                 master_val = v;
                 send_frame(0xFB, 0x82, v);
-                draw_vol(); draw_vol_ovl(0);
+                draw_vol_ovl(0);
                 if (!(set_flags & SF_NO_CC) && midi_ch < 16) usb_midi_send((uint8_t)(0xB0u | midi_ch), 7, (uint8_t)(v * 127u / 100u));
                 else if (!(set_flags & SF_NO_CC)) usb_midi_send(0xB0, 7, (uint8_t)(v * 127u / 100u));
             }
             /* Pedal (ADC-Kanal 11 = PC1, noch zu verifizieren): automatische Kalibrierung ueber min/max */
             ped_raw = adc_read(11);
-            if (ped_mode) {
+            if (ped_mode || ped_fx()) {
                 /* erst ab 16 Schritten ausserhalb neu lernen: ADC-Rauschen an den Anschlaegen soll keinen Flash-Schreibzugriff ausloesen */
                 if (ped_max < ped_min) { ped_min = ped_max = ped_raw; }
                 else if (ped_raw + 16u < ped_min || ped_raw > ped_max + 16u) {
@@ -2059,15 +1821,29 @@ int main(void) {
                     ped_cal_ms = g_ms | 1u;
                 }
                 const uint32_t pv = ped_calc(), dd = pv > ped_val ? pv - ped_val : ped_val - pv;
-                if (dd >= 24u || (pv != ped_val && (pv == 0 || pv == 4095u))) { ped_val = pv; send_frame(0xFB, 0x80, pv); draw_ped(0); draw_vol_ovl(1); }
+                if (dd >= 24u || (pv != ped_val && (pv == 0 || pv == 4095u))) { ped_val = pv; send_frame(0xFB, 0x80, pv); draw_vol_ovl(1); }
             }
             if (ped_cal_ms && ped_max >= ped_min + PED_SPAN && (uint32_t)(g_ms - ped_cal_ms) > 3000u) { ped_cal_ms = 0; (void)store_write(1); }
         }
         if (msg_until && (int32_t)(g_ms - msg_until) > 0) { msg_until = 0; draw_status(); }
-        if (ovl_until && (int32_t)(g_ms - ovl_until) > 0) { ovl_until = 0; if (BIG_ON() && !(dbg || stm || brw || ned)) rect(60, 222, 200, 16, BLACK); }
+        if (ovl_until && (int32_t)(g_ms - ovl_until) > 0) { ovl_until = 0; draw_status(); }
         if (edit_until) {                                            /* Edit-Ansicht: nach EDIT_MS ohne Bedienung zurueck zur Preset-Ansicht */
-            if (dbg || stm || brw || ned) edit_until = (g_ms + EDIT_MS) | 1u;
-            else if ((int32_t)(g_ms - edit_until) > 0) { edit_until = 0; draw_all(); }
+            if (MODAL()) edit_until = (g_ms + EDIT_MS) | 1u;
+            else if ((int32_t)(g_ms - edit_until) > 0) { edit_until = 0; if (set_flags & SF_BIG) draw_all(); else draw_top(); }
+        }
+        if (lp_evt) { lp_evt = 0; loop_event(); }
+        {                                                            /* beat: lamps on the drums screen, RHYTHM = running, TAP = beat (LED pins as in docs/GD32_INPUTS.md) */
+            static uint32_t last_ms, leds = 9;
+            const uint32_t dt = (uint32_t)(g_ms - last_ms);
+            last_ms = g_ms;
+            if (dr_on) dr_phase = (dr_phase + (dt < 2000u ? dt : 0u) * dr_bpm) % 240000u;
+            const uint32_t beat = dr_on ? dr_phase / 60000u : 9u, l = dr_on ? 1u | (dr_phase % 60000u < 80u * dr_bpm ? 2u : 0u) : 0u;
+            if (l != leds) {
+                leds = l;
+                if (l & 1u) GPIO_BSRR(GPIOA_BASE) = 1u << 13; else GPIO_BRR(GPIOA_BASE) = 1u << 13;
+                if (l & 2u) GPIO_BSRR(GPIOA_BASE) = 1u << 4; else GPIO_BRR(GPIOA_BASE) = 1u << 4;
+            }
+            if (beat != dr_beat) { const uint32_t was = dr_beat; dr_beat = beat; if (scr_shows(SCR_DRUM)) drum_beat(was); }
         }
         midi_poll();
         if (dbg == 2) tun_service();
@@ -2081,10 +1857,12 @@ int main(void) {
                 USART1_CR1 = (1u << 13) | (1u << 5) | (1u << 3) | (1u << 2);                          /* UART-Empfaenger sicher an */
             }
             meters_draw(0);
+            if (scr_shows(SCR_LOOP) && loop_runs()) loop_time();
         }
         /* Namen aus dem Paket holen, wenn der RT bereit ist und kein Upload laeuft (die Statusabfragen des Editors alle 100 ms zaehlen nicht) */
         if (names_dirty && rt_ok && (uint32_t)(g_ms - sx_rt_ms) > 400u) {
             names_dirty = 0;
+            rx_poll();                                               /* do not lose frames that already arrived */
             names_fetch();
             draw_amp(); draw_cab(); draw_amp_params();
             draw_status();
