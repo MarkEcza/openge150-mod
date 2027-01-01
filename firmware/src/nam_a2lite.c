@@ -27,8 +27,14 @@
 #define NAM_FOLD_BIAS 0
 #endif
 
-static const int8_t kK[NAM_A2L_LAYERS] = {6,6,6,6,6,6,6, 6,6,6,6,6,6,6, 15,15, 6,6,6,6,6,6,6};
-static const int16_t kD[NAM_A2L_LAYERS] = {1,3,7,17,41,101,239, 1,3,7,17,41,101,239, 1,13, 1,3,7,17,41,101,239};
+/* in fast memory: the data cache is off, and an amp is loaded between two audio blocks */
+#ifdef __arm__
+#define TAB __attribute__((section(".data")))
+#else
+#define TAB
+#endif
+static int8_t kK[NAM_A2L_LAYERS] TAB = {6,6,6,6,6,6,6, 6,6,6,6,6,6,6, 15,15, 6,6,6,6,6,6,6};
+static int16_t kD[NAM_A2L_LAYERS] TAB = {1,3,7,17,41,101,239, 1,3,7,17,41,101,239, 1,13, 1,3,7,17,41,101,239};
 #define LEAK 0.01f
 
 static inline float leaky(float a) { return __builtin_fmaxf(a, a * LEAK); }

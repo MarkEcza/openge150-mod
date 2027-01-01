@@ -14,6 +14,7 @@
  *              -7 Boot-Header weicht vom laufenden ab, -8 Vektortabelle unplausibel.
  * INFO liefert zusaetzlich (ab Byte 17) stage_start u32, stage_end u32 (Protokoll 2). ERASE/WRITE gehen nur in den
  * Benutzerbereich und den Zwischenspeicher, CRC darf alles unterhalb stage_end lesen.
+ * Ab Byte 25: Last u8 mittel, u8 max, Aussetzer u16, Ueberlaeufe u16; Byte 31 (ab v0.12): wie oft die Wandler neu gestartet werden mussten.
  */
 #define OTA_START 0xFD
 #define OTA_MAX_PAYLOAD 300

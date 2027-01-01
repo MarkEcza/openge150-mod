@@ -9,6 +9,7 @@
  * every frame is logged via RTT so it can be verified on the device):
  *   F3 = AMP  (81 on/type, 82 gain, 83 bass, 84 mid, 85 treble, 86 presence, 87 master)
  *   F4 = CAB  (81 on/type -> IR slot)
+ *   F0 FX, F1 DRIVE, F7 MOD, F8 DELAY, F9 REVERB (81 0 = off, else type + 1; 82..84 = p0..p2): docs/EFFECTS_LOOPER.md
  */
 #include <stdint.h>
 #include <string.h>
@@ -19,12 +20,16 @@
 #include "profiles.h"
 #include "ota.h"
 #include "tuner.h"
+#include "drums.h"
+#include "effects.h"
+#include "looper.h"
 #include "version.h"
 #include "qspi.h"
 
 #define U5 0x40194000u
 #define IRQ_LPUART5 24
 
+#define BLK_FX  0xF0
 #define BLK_AMP 0xF3
 #define BLK_CAB 0xF4
 #define BLK_EQ  0xF6                     /* EQ switch: 81 on/off (Bass/Mid/Treble/Presence bypassed when off) */
@@ -43,6 +48,8 @@ static int cur_model = -1;                    /* aktives Modell aus dem Profilpa
 static uint16_t glob[8];                      /* FB 80.. */
 static float in_trim_db;                      /* FB 89: globaler Eingangspegel, Wert = dB + 20 */
 volatile bridge_stats_t g_bridge;
+static bool s_fx_ui;                          /* the GD32 firmware knows the effect blocks */
+static bool s_loop_force;                     /* report the looper state although nothing changed */
 
 void LPUART5_IRQHandler(void)
 {
@@ -100,7 +107,7 @@ void bridge_init(void)
     REG32(U5 + 0x18) |= (1u << 18) | (1u << 19) | (1u << 21) | (1u << 27);   /* RE, TE, RIE, ORIE */
     REG8(NVIC_IPR(IRQ_LPUART5)) = 0x40;
     REG32(NVIC_ISER(IRQ_LPUART5 / 32)) = 1u << (IRQ_LPUART5 % 32);
-    memset(blk, 0, sizeof blk);
+    memset(blk, 0, sizeof blk); s_fx_ui = false;
     bridge_reload_profiles();
     /* neutral defaults until the GD32 sends real values: amp on, knobs centred, master full */
     blk[BLK_AMP - 0xF0].on = 1;
@@ -130,17 +137,22 @@ static void apply(void)
     p.presence_db = (k(a->p[6]) - 0.5f) * 24.0f;
     /* Ausgangspegel = AMP-Master (-36..0 dB) + MASTER-Poti (FB 82, 0..100 -> -50..0 dB) + Pedal (FB 80, 12 Bit -> -40..0 dB) */
     float pedal = glob[0] > 4095 ? 4095.0f : (float)glob[0];
-    const float ped_att = 40.0f * (1.0f - pedal / 4095.0f);          /* 0 .. -40 dB */
+    const blk_state_t *fx = &blk[BLK_FX - 0xF0];
+    const bool ped_fx = s_fx_ui && fx->on && (fx->type == 3 || fx->type == 4);          /* foot wah and whammy take the pedal: it no longer changes the volume */
+    const float ped_att = ped_fx ? 0.0f : 40.0f * (1.0f - pedal / 4095.0f);          /* 0 .. -40 dB */
+    effects_pedal(pedal / 4095.0f);
     const int ped_in = glob[7] == 1;                                 /* FB 87: 0 = Pedal wirkt auf den Ausgang, 1 = auf den Eingang */
     p.out_db      = -36.0f + k(a->p[7]) * 36.0f
                   - 50.0f * (1.0f - k(glob[2]))
                   - (ped_in ? 0.0f : ped_att);
     if (ped_in) p.in_gain_db -= ped_att;
+    p.master_db   = -50.0f * (1.0f - k(glob[2]));    /* the drums follow the MASTER knob only */
     if (!blk[BLK_EQ - 0xF0].on) p.bass_db = p.mid_db = p.treble_db = p.presence_db = 0.0f;   /* EQ off: tone controls flat */
     p.cab_on      = c->on;
     p.ir_slot_r   = -1;
     const blk_state_t *n = &blk[BLK_NS - 0xF0];
     p.gate_on       = n->on;
+    p.hiss_on       = n->on;                              /* hiss filter: together with the gate */
     p.gate_thr_db   = -80.0f + 60.0f * k(n->p[2]);       /* -80 .. -20 dBFS */
     p.gate_rel_ms   = 20.0f + 480.0f * k(n->p[3]);       /* 20 .. 500 ms */
     p.gate_depth_db = 10.0f + 70.0f * k(n->p[4]);        /* 10 .. 80 dB */
@@ -153,6 +165,16 @@ static void apply(void)
     }
     chain_set_params(&p);
 }
+
+/* Effect blocks. UI firmware before v0.25 replays Mooer's start sequence, which switches some of these blocks on with values that mean
+ * something else here. So they stay off until the GD32 has sent the looper level (FB 8F), which only v0.25 and newer do. */
+static void apply_effect(int i)
+{
+    static const uint8_t bl[EFFECTS_BLOCKS] = { 0xF0, 0xF1, 0xF7, 0xF8, 0xF9 };
+    const blk_state_t *s = &blk[bl[i] - 0xF0];
+    effects_set(i, s_fx_ui && s->on, s->type, s->p[2], s->p[3], s->p[4]);
+}
+static void apply_effects(void) { for (int i = 0; i < EFFECTS_BLOCKS; i++) apply_effect(i); }
 
 static void handle_ir_upload(const uint8_t *f)
 {
@@ -181,8 +203,17 @@ static void handle_frame(const uint8_t *f)
     if (b == 0xFB) {
         if (prm == 0x88) { tuner_set(val != 0); return; }                        /* FB 88: Stimmgeraet an/aus (Ausgang stumm) */
         if (prm == 0x89) { in_trim_db = (float)(val > 40 ? 40 : val) - 20.0f; apply(); return; }
+        if (prm == 0x8A) { drums_set_on(val); return; }                          /* FB 8A..8D: drum machine, see docs/DRUMS.md */
+        if (prm == 0x8B) { drums_set_pattern(val); return; }
+        if (prm == 0x8C) { drums_set_tempo(val); effects_tempo(val); return; }
+        if (prm == 0x8D) { drums_set_level(val); return; }
+        if (prm == 0x8E) { looper_action(val); return; }                         /* FB 8E/8F: looper */
+        if (prm == 0x8F) { looper_set_level(val); if (!s_fx_ui) { s_fx_ui = true; apply_effects(); apply(); } return; }
         if (prm >= 0x80 && prm < 0x88) { glob[prm - 0x80] = val; if (prm == 0x80 || prm == 0x82 || prm == 0x87) apply(); }
         if (prm == 0x86) {
+            drums_set_on(0);                                         /* a freshly started GD32 shows the drums as off */
+            looper_action(LOOPER_HALT); s_loop_force = true;         /* the loop stays, but it stops; then report the state */
+            s_fx_ui = false; apply_effects(); apply();               /* effects off until the new GD32 has sent its preset */
             tuner_set(0);                                            /* GD32 (neu) gestartet: Stimmgeraet sicher aus */                                       /* GD32 fragt nach "DSP ready": immer antworten (GD32 kann ohne RT-Reset neu starten), hoechstens alle 300 ms */
             static uint32_t last_ans;
             const uint32_t now = REG32(DWT_CYCCNT);
@@ -200,6 +231,8 @@ static void handle_frame(const uint8_t *f)
             s->p[prm - 0x80] = val;
         }
         if (b == BLK_NS || b == BLK_EQ) apply();
+        if (b <= 0xF1) { apply_effect(b - 0xF0); if (b == BLK_FX) apply(); }
+        else if (b >= 0xF7 && b <= 0xF9) apply_effect(b - 0xF7 + EFF_MOD);
         if (b == BLK_CAB && prm == 0x8B) apply();
         if (b == BLK_AMP || b == BLK_CAB) {
             apply();
@@ -244,10 +277,33 @@ static void meter_service(void)
     }
 }
 
+/* Looper RT -> GD32: E9 state pos flags (pos 0..127 = share of the loop) on every change and every 100 ms unless empty;
+ * EA len_hi len_lo 0 (0.1 s) on every change, while recording once a second. Same pause after upload frames as the meters. */
+static void looper_service(void)
+{
+    static uint32_t t9, ta; static uint8_t st = 0xFF, fl; static uint32_t len;
+    const uint32_t now = REG32(DWT_CYCCNT);
+    if ((now - s_ota_t) < 180000000u) return;
+    looper_status_t s; looper_get(&s);
+    const uint32_t l10 = s.len / 4800u;
+    const bool chg = s_loop_force || s.state != st || s.flags != fl;
+    if (chg || (now - t9) >= (s.state > LOOPER_EMPTY ? 60000000u : 600000000u)) {
+        const uint32_t pos = s.len ? s.pos * 128u / s.len : 0u;
+        const uint8_t f[4] = { 0xE9, s.state, (uint8_t)(pos > 127u ? 127u : pos), s.flags };
+        tx(f, 4); t9 = now;
+    }
+    if (chg || (l10 != len && s.state != LOOPER_REC) || (now - ta) >= 600000000u) {   /* once a second anyway: the GD32 drops frames while it asks for names */
+        const uint8_t f[4] = { 0xEA, (uint8_t)((l10 >> 7) & 0x7F), (uint8_t)(l10 & 0x7F), 0 };
+        tx(f, 4); ta = now; len = l10;
+    }
+    s_loop_force = false; st = s.state; fl = s.flags;
+}
+
 /* call from the main loop */
 void bridge_poll(void)
 {
     meter_service();
+    looper_service();
     if (REG32(U5 + 0x14) & 0x000F0000u) {                      /* Fehlerflags nie stehen lassen (OR sperrt den Empfaenger) */
         if (REG32(U5 + 0x14) & (1u << 19)) rx_overrun++;
         REG32(U5 + 0x14) = 0x000F0000u;

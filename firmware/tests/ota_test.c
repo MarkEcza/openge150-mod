@@ -22,7 +22,7 @@ int qspi_program(uint32_t off, const uint8_t *d, uint32_t n) {
 static int reloads; void bridge_reload_profiles(void) { reloads++; }
 int profiles_init(void) { return 0; } int profiles_user_status(void) { return g_flash[0x80000] == 'O' ? 0 : -1; }
 const char *profiles_model_name(int i) { (void)i; return "Modell"; } const char *profiles_ir_name(int i) { (void)i; return "IR"; }
-void rt_load(uint8_t *a, uint8_t *m, uint16_t *u, uint16_t *o) { *a = 40; *m = 55; *u = 0; *o = 0; }
+uint8_t audio_restarts(void) { return 0; } void rt_load(uint8_t *a, uint8_t *m, uint16_t *u, uint16_t *o) { *a = 40; *m = 55; *u = 0; *o = 0; }
 int profiles_model_count(void) { return 4; } int profiles_ir_count(void) { return 3; }
 /* ---- Hilfen ---- */
 static uint32_t crc32(const uint8_t *p, uint32_t n) { uint32_t c = ~0u; while (n--) { c ^= *p++; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & -(c & 1u)); } return ~c; }
@@ -39,7 +39,7 @@ int main(int argc, char **argv) {
     FILE *f = fopen(argc > 1 ? argv[1] : "pack.bin", "rb"); if (!f) { perror("pack"); return 2; }
     static uint8_t pack[0x20000]; uint32_t pn = fread(pack, 1, sizeof pack, f); fclose(f);
 
-    int n = cmd(0x01, 0, 0, rep); CHECK(n == 6 + 31); CHECK(rep[1] == 0x81); CHECK(st(rep) == 0); CHECK(rep[5] == 2);
+    int n = cmd(0x01, 0, 0, rep); CHECK(n == 6 + 32); CHECK(rep[1] == 0x81); CHECK(st(rep) == 0); CHECK(rep[5] == 2);
     CHECK((rep[21] | rep[22] << 8 | rep[23] << 16) == QSPI_STAGE_START && (rep[25] | rep[26] << 8 | rep[27] << 16) == QSPI_STAGE_END);
     /* CRC-Fehler im Rahmen wird abgelehnt */
     { uint8_t f2[16] = {0xFD, 0x01, 0, 0, 0, 0}; n = ota_handle(f2, 6, rep); CHECK(n > 0 && st(rep) == -2); }

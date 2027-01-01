@@ -5,7 +5,7 @@ Ziel dieses Schritts: Der Audioweg funktioniert, Taktung und Pins stimmen, Debug
 Danach kommt NAM A2-Lite in `audio_process()`.
 
 ## Was die Firmware macht
-- Eigener **Boot-Header** (`src/boot_header.c`: FCB/IVT, erste 8 KB) → gleiches Flash-Setup wie das Original, kein DCD, SDRAM bleibt aus
+- Eigener **Boot-Header** (`src/boot_header.c`: FCB/IVT, erste 8 KB) → gleiches Flash-Setup wie das Original, kein DCD (den SDRAM startet erst der C-Code, siehe unten)
 - Schaltet die Watchdogs ab und taktet wie das Original: **600 MHz** (DCDC 1,25 V, PLL1 1200 MHz / 2), IPG 150 MHz
 - Audio-PLL 722,5344 MHz → SAI1-MCLK 11,2896 MHz (= 256 × 44,1 kHz)
 - **SAI1 als Master** (I²S, 2 × 32 Bit, 44,1 kHz), **SAI2 als Slave** – Registerwerte 1:1 wie das Original
@@ -35,6 +35,9 @@ Eigene Modelle: `python3 tools/nam2namb.py modell.nam` (nur A2 bzw. A2-Lite). Mo
 ## Neu in v0.5
 - GD32-Brücke: Original-Display/Taster/Regler steuern NAM, EQ, Cab-IR und Master (`BRIDGE.md`)
 - Cab-IR-Faltung (bis 1024 Taps), IR-Upload aus dem Mooer-Editor bzw. beim Boot, automatisch 44,1 → 48 kHz
+- Drums mit 8 Patterns, im Code erzeugt (`src/drums.c`, `docs/DRUMS.md`)
+- Fuenf Effektbloecke pro Preset: FX, DRIVE, MOD, DELAY, REVERB (`src/effects.c`, `docs/EFFECTS_LOOPER.md`)
+- Looper bis 80 s mit Undo/Redo im SDRAM (`src/looper.c`, `src/sdram.c`)
 - 4-Band-EQ, Debug-Ausgabe über SEGGER RTT
 - Build mit FMA-Fusion (`-std=gnu11 -ffp-contract=fast`): NAM ~45 % schneller als im v0.4-Build
 
@@ -84,7 +87,24 @@ make DEFS=-DCPU_600MHZ=0  # ROM-Takt beibehalten (falls 600 MHz Probleme macht)
 | ITCM 0x00000000 (128 KB) | `.ramfunc` – Audio-ISR/DSP |
 | DTCM 0x20000000 (128 KB) | Daten, Stack |
 | OCRAM 0x20200000 (256 KB) | `.ocram` – große Puffer |
-| SDRAM 0x80000000 (32 MB) | nicht initialisiert, bei Bedarf im C-Code starten (Boot-Header dafür nicht ändern) |
+| SDRAM 0x80000000 (32 MB) | nur Looper; `src/sdram.c` startet und prüft ihn nach dem Booten im C-Code (Boot-Header unverändert). Schlägt der Test fehl, ist nur der Looper aus. Abschaltbar mit `OG_SDRAM` = 0 in `src/sdram.c`. **Auf echter Hardware noch nicht getestet** |
+
+## Tests und Rechenlast (v0.5)
+`python tests/run_host_tests.py [--wav ORDNER]` übersetzt Drums, Effekte, Looper, SDRAM-Start, Brücke, Tuner und OTA für den PC und prüft sie.
+
+Geschätzte Last pro Block (32 Samples = 400.000 Takte), aus einer Nachbildung der übersetzten ARM-Befehle, **nicht gemessen**.
+Links Doppelausgabe, rechts sehr vorsichtig mit nur einem Befehl pro Takt:
+
+| Zustand | Last |
+|---|---|
+| NAM | 31 .. 40 % |
+| NAM, Gate, EQ, Stereo-Cab (wie bisher) | 41 .. 55 % |
+| dazu alle fünf Effekte (jeweils schwerster Typ), Overdub und Drums | 58 .. 76 %, Spitze 79 % (davon Whammy rund 6) |
+
+Auf dem Gerät gemessen (31.12.2026, INFO-Rahmen) liegt die Last höher als diese Schätzung: Amp + Cab 63 %, Presets mit Effekten 66 .. 81 %, keine Aussetzer. Alles gleichzeitig ist auf dem Gerät noch nicht gemessen.
+
+
+Die Zugriffszeiten des SDRAM sind darin angenommen (100 Takte lesen, 40 schreiben). Die echte Last zeigt die Debug-Ansicht des Pedals.
 
 ## Getestet
 - Build mit arm-none-eabi-gcc 13.2, 11 KB Image
@@ -92,3 +112,25 @@ make DEFS=-DCPU_600MHZ=0  # ROM-Takt beibehalten (falls 600 MHz Probleme macht)
 - SAI1-/SAI2-Registerwerte mit dem Original verglichen: identisch
 - Audio-ISR mit simulierter FIFO: bitgenauer Passthrough, Pegelmessung korrekt
 - **Auf echter Hardware noch nicht getestet**
+
+## Rauschfilter am Eingang (hiss.c, ab v0.7)
+
+Leerlauf-Rauschen des Eingangs, auf dem Gerät gemessen (31.12.2026, Cab-IRs als Bandfilter, Pegel gegen gleich lautes weißes Rauschen): unter 50 Hz +12 dB, 130 Hz +5 dB,
+200 Hz .. 6,5 kHz 0 dB, 8 .. 24 kHz +1,5 .. +2,5 dB; Spitze im Mittel -38 dBFS. Also fast weiß: ein festes Filter würde die Gitarre dumpf machen.
+Deshalb fünf Bänder (Grenzen 150, 600, 1800, 4500 Hz). Ein Band wird bis 20 dB abgesenkt, solange darin nur Rauschen liegt. Sind alle Bänder offen, ist der Ausgang gleich dem Eingang.
+Der Rauschpegel wird nur im Leerlauf nachgelernt (höchstens 9 dB um den Messwert). Das Filter läuft zusammen mit dem Gate; das Gate hört auf das gefilterte Signal.
+Ebenfalls ab v0.7: 16 statt 10 Cab-Plätze (vorher blieben Cabs ab Nr. 11 stumm geschaltet, also ohne Cab).
+v0.7 brauchte dafür auf dem Gerät 5 .. 9 % Last (Spitze 16 %), weil die Tabellen des Filters im Flash lagen (Daten-Cache ist aus); seit v0.8 liegen sie im DTCM.
+`python tests/check_flash_reads.py build/ge150_nam_test.elf` prüft, dass kein Audio-Code Daten aus dem Flash liest.
+
+## Umschalten ohne Knacken (ab v0.9)
+
+Wechsel von Amp oder Cab: 5 ms ausblenden, in Stille übernehmen, 11 ms einblenden; nach einem neuen Amp erst, wenn er eingeschwungen ist (rund 130 ms). Echo und Hall klingen weiter. Pegel gleiten.
+Vorher wurden die Gewichte im Audio-Block aus dem Flash gelesen (rund 2,5 Blöcke, hörbarer Aussetzer); jetzt kopiert sie der Main-Kontext vorab. Test: tests/switch_test.c.
+Last auf dem Gerät mit v0.8 (31.12.2026): Presets mit Amp 65 .. 83 %, nur Effekte 14 .. 21 %.
+
+## Stumme Wandler nach dem Neustart (ab v0.12)
+
+31.12.2026: Nach dem Update 0.8 -> 0.11 über USB lief der RT, aber SAI1 lieferte kein einziges Sample (Last 0 %, Eingang -60 dB). Aus- und Einschalten half; danach 0.11 ohne Aussetzer.
+Ursache nicht bewiesen. Verdacht: Takt-Quelle und Teiler der SAIs wurden bei offenem Takt-Gate umgestellt. Ab v0.12 geschieht das bei geschlossenem Gate (src/audioclk.c), und wenn 0,3 s lang
+kein Sample kommt, startet die Hauptschleife Takt und SAIs neu. INFO Byte 31 zählt diese Neustarts. Test: tests/audioclk_test.c (nur Ablauf, nicht die Hardware).

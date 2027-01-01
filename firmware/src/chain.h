@@ -3,7 +3,7 @@
 #include <stdbool.h>
 
 #define CHAIN_BLOCK 32
-#define IR_SLOTS 10
+#define IR_SLOTS 16                      /* as many as a pack can hold */
 #define IR_LEN_MOOER 512                 /* samples @44.1 kHz as uploaded by the GD32 */
 #define IR_LEN 560                       /* after resampling to 48 kHz (512 * 48/44.1 = 557) */
 
@@ -18,7 +18,9 @@ typedef struct {
     int   ir_slot;
     int   ir_slot_r;       /* IR fuer den rechten Kanal; < 0 = wie links (kein zweiter Faltungslauf) */
     float out_db;          /* after everything */
+    float master_db;       /* MASTER knob alone (already part of out_db): level of the drums */
     bool  gate_on;         /* Noise Gate vor dem NAM */
+    bool  hiss_on;         /* hiss filter before the gate (hiss.c); the bridge switches it together with the gate */
     float gate_thr_db;     /* Schwelle (dBFS am Eingang) */
     float gate_rel_ms;     /* Release */
     float gate_depth_db;   /* Absenkung bei geschlossenem Gate (positiv) */
@@ -38,3 +40,4 @@ int  chain_has_model(void);
 void chain_set_model(const float *weights, float trim_db); /* main context; Wechsel im naechsten Audio-Block */
 void chain_process(const float *in, float *outl, float *outr, int n);/* audio context, n == CHAIN_BLOCK */
 int  chain_ir_valid(int slot);
+float chain_master(void);                             /* audio context: MASTER knob as it is in the output right now (linear), to record without it */

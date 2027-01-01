@@ -13,6 +13,8 @@ void SAI1_IRQHandler(void)   __attribute__((weak, alias("Default_Handler")));
 void SAI2_IRQHandler(void)   __attribute__((weak, alias("Default_Handler")));
 void PendSV_Handler(void)    __attribute__((weak, alias("Default_Handler")));
 void LPUART5_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
+void USB1_IRQHandler(void)   __attribute__((weak, alias("Default_Handler")));
+void SysTick_Handler(void)   __attribute__((weak, alias("Default_Handler")));
 void Reset_Handler(void);
 
 #define NUM_IRQ 160
@@ -26,10 +28,11 @@ const vec_t vector_table[16 + NUM_IRQ] = {
     [4]  = Default_Handler, [5] = Default_Handler, [6] = Default_Handler,
     [11] = Default_Handler,      /* SVC */
     [14] = PendSV_Handler,       /* PendSV: audio block processing */
-    [15] = Default_Handler,      /* SysTick */
+    [15] = SysTick_Handler,      /* only used by the pin finder */
     [16 + 24] = LPUART5_IRQHandler,
     [16 + 56] = SAI1_IRQHandler,
     [16 + 57] = SAI2_IRQHandler,
+    [16 + 113] = USB1_IRQHandler,
 };
 
 static void disable_watchdogs(void)

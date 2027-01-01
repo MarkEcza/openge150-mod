@@ -19,6 +19,11 @@
 #include "nam_a2lite.h"
 #include "chain.h"
 #include "bridge.h"
+#include "looper.h"
+#include "sdram.h"
+#include "usbaudio.h"
+#include "audioclk.h"
+#include "pinfind.h"
 #include "rtt.h"
 
 #ifndef NAM_MODE
@@ -29,6 +34,10 @@
 #endif
 #ifndef NAM_OUT_GAIN_DB
 #define NAM_OUT_GAIN_DB -6.0f
+#endif
+
+#ifndef PINFIND
+#define PINFIND 0             /* 1: pin finder test build, see pinfind.c */
 #endif
 
 #ifndef CPU_600MHZ
@@ -45,6 +54,11 @@ static void iomux(int pad, uint32_t mux, uint32_t padcfg)
 }
 
 /* ------------------------------------------------------------------ clocks */
+#if NAM_MODE
+#define PLL4 32, 768, 1000    /* 24 MHz * (32 + 768/1000) = 786.432 MHz -> /64 = 12.288 MHz MCLK = 256 x 48 kHz */
+#else
+#define PLL4 30, 66, 625      /* 24 MHz * (30 + 66/625) = 722.5344 MHz -> /64 = 11.2896 MHz = 256 x 44.1 kHz (identical to stock) */
+#endif
 static void clock_init(void)
 {
     for (int i = 0; i <= 6; i++) REG32(CCM_CCGR(i)) = 0xFFFFFFFFu;   /* all clock gates on (reset default) */
@@ -81,25 +95,7 @@ static void clock_init(void)
     }
     REG32(CCM_CSCDR1) &= ~0x7Fu;                      /* UART root = pll3_80m / 1 = 80 MHz */
 
-#if NAM_MODE
-    /* PLL4 = 24 MHz * (32 + 768/1000) = 786.432 MHz -> /64 = 12.288 MHz MCLK = 256 x 48 kHz */
-    const uint32_t pll_div = 32, pll_num = 768, pll_den = 1000;
-#else
-    /* PLL4 = 24 MHz * (30 + 66/625) = 722.5344 MHz -> /64 = 11.2896 MHz = 256 x 44.1 kHz (identical to stock) */
-    const uint32_t pll_div = 30, pll_num = 66, pll_den = 625;
-#endif
-    REG32(ANA_PLL_AUDIO) = (REG32(ANA_PLL_AUDIO) & ~(3u << 14)) | (1u << 16);     /* bypass */
-    REG32(ANA_PLL_AUDIO_NUM) = pll_num;
-    REG32(ANA_PLL_AUDIO_DEN) = pll_den;
-    REG32(ANA_PLL_AUDIO) = (1u << 16) | (1u << 13) | (2u << 19) | pll_div;
-    while (!(REG32(ANA_PLL_AUDIO) & (1u << 31))) { }
-    REG32(ANA_PLL_AUDIO) &= ~(1u << 16);                                          /* leave bypass */
-    REG32(ANA_MISC2) &= ~((1u << 15) | (1u << 23));                               /* audio post div /1 */
-
-    /* SAI1 root: PLL4 / 1 / 64 = 11.2896 MHz ; SAI2 root: PLL4 / 1 / 60 (as stock, only used for the bus) */
-    REG32(CCM_CSCMR1) = (REG32(CCM_CSCMR1) & ~((3u << 10) | (3u << 12))) | (2u << 10) | (2u << 12);
-    REG32(CCM_CS1CDR) = (REG32(CCM_CS1CDR) & ~0x1FFu) | (0u << 6) | 63u;
-    REG32(CCM_CS2CDR) = (REG32(CCM_CS2CDR) & ~0x1FFu) | (0u << 6) | 59u;
+    audio_clock(PLL4);
 }
 
 /* ------------------------------------------------------------------ UART */
@@ -210,11 +206,27 @@ static void sai_init(void)
     REG32(GPIO2_BASE + GPIO_DR_CLR) = (1u << 31); delay_cycles(60000000);
     REG32(GPIO2_BASE + GPIO_DR_SET) = (1u << 31); delay_cycles(60000000);
 
-    sai_setup(SAI2_BASE, 0);
+    if (!PINFIND) sai_setup(SAI2_BASE, 0);
     sai_setup(SAI1_BASE, 1);
     REG8(NVIC_IPR(IRQ_SAI1)) = 0x20;   /* Byte-Zugriff: IPR ist byteweise, 32-Bit auf ungerader Adresse = UsageFault */
     REG8(NVIC_IPR(IRQ_SAI2)) = 0x20;
     REG32(NVIC_ISER(IRQ_SAI1 / 32)) = (1u << (IRQ_SAI1 % 32)) | (1u << (IRQ_SAI2 % 32));
+}
+
+/* The converters stand still: clock and both SAI from scratch. Only from the main loop, so no audio block is being calculated. */
+static void sai_restart(void)
+{
+    const uint32_t both = (1u << (IRQ_SAI1 % 32)) | (1u << (IRQ_SAI2 % 32));
+    REG32(0xE000E180u + 4 * (IRQ_SAI1 / 32)) = both;           /* NVIC_ICER */
+    __asm__ volatile("dsb\n isb");
+    REG32(SAI1_BASE + SAI_TCSR) = 0; REG32(SAI1_BASE + SAI_RCSR) = 0;
+    REG32(SAI2_BASE + SAI_TCSR) = 0; REG32(SAI2_BASE + SAI_RCSR) = 0;
+    audio_clock(PLL4);
+    if (!PINFIND) sai_setup(SAI2_BASE, 0);
+    sai_setup(SAI1_BASE, 1);
+    REG32(0xE000E280u + 4 * (IRQ_SAI1 / 32)) = both;           /* NVIC_ICPR */
+    REG32(NVIC_ISER(IRQ_SAI1 / 32)) = both;
+    audio_count_restart();
 }
 
 /* ------------------------------------------------------------------ audio ISR */
@@ -256,6 +268,7 @@ __attribute__((section(".ramfunc"))) void PendSV_Handler(void)
             xin[i] = (float)in_ring[(in_r + i) & (RING - 1)] * (g_in_gain / 2147483648.0f);
         in_r += NAM_A2L_BLOCK;
         chain_process(xin, yout, youtr, NAM_A2L_BLOCK);
+        if (usbaudio_active()) usbaudio_write(yout, youtr, NAM_A2L_BLOCK, 1.0f / chain_master());   /* the recording does not depend on the MASTER knob */
         for (int i = 0; i < NAM_A2L_BLOCK; i++) {
             float y = yout[i];
             if (y > 0.999f) y = 0.999f;
@@ -351,20 +364,34 @@ int main(void)
     REG32(0xE000ED20) = (REG32(0xE000ED20) & ~(0xFFu << 16)) | (0xF0u << 16);       /* PendSV lowest prio */
 #endif
     sai_init();
+#if PINFIND
+    pinfind_init();                                            /* takes the pins of SAI2, which has no clock without its master */
+#endif
     uart_puts("SAI1 (master) + SAI2 (slave) running\n");
 #if NAM_MODE
     bridge_init();
     uart_puts("GD32 bridge active (LPUART5), debug output via RTT\n");
 #endif
 
+#if NAM_MODE
+    usbaudio_init();
+#endif
     uint32_t last_frames = 0, last_cyc = REG32(DWT_CYCCNT);
     for (;;) {
 #if NAM_MODE
         bridge_poll();
+        usbaudio_poll();
+        static int sd;                             /* SDRAM for the looper: started here, audio and GD32 link already run */
+        if (sd == SDRAM_BUSY) {
+            sd = sdram_poll();
+            if (sd == SDRAM_READY) { looper_init((volatile uint32_t *)SDRAM_BASE); uart_puts("SDRAM ok, looper ready\n"); }
+            if (sd == SDRAM_FAILED) { uart_puts("no looper, SDRAM: "); uart_puts(sdram_error()); uart_puts("\n"); }
+        }
 #endif
         /* report every 22050 SAI1 frames (0.5 s), or every ~0.5 s by cycle counter if SAI1 is dead */
         uint32_t f = g_sai[0].frames;
         uint32_t now = REG32(DWT_CYCCNT);
+        if (audio_dead(f, now)) sai_restart();
         if ((f - last_frames) >= (NAM_MODE ? 24000u : 22050u) || (now - last_cyc) >= 300000000u) {
             last_frames = f; last_cyc = now;
             REG32(GPIO2_BASE + GPIO_DR_TOG) = (1u << 30);

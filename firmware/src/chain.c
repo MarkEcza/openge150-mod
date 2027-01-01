@@ -1,9 +1,14 @@
-/* Signal chain: input trim (global) -> meter/gate -> in gain -> NAM A2-Lite -> 4-band EQ -> cab IR (FIR) -> out level */
+/* Signal chain: input trim (global) -> meter/gate -> in gain -> FX -> DRIVE -> NAM A2-Lite -> 4-band EQ -> cab IR (FIR)
+ * -> MOD -> DELAY -> REVERB -> out level (+ looper + drums) */
 #include <string.h>
 #include "chain.h"
 #include "tuner.h"
+#include "drums.h"
+#include "effects.h"
+#include "looper.h"
 #include "nam_a2lite.h"
 #include "fir.h"
+#include "hiss.h"
 
 #define HOT __attribute__((section(".ramfunc")))
 #define SR 48000.0f
@@ -14,18 +19,22 @@ typedef struct { float z1, z2; } bq_state_t;
 static nam_a2l_t s_nam;
 static bool s_have_model;                      /* audio-seitig: ein Modell ist geladen (sonst Bypass) */
 static volatile bool s_model_clear;            /* Main -> Audio: Modell verwerfen */
+static const float *volatile s_model_req;     /* gesetzt im Main-Kontext, abgearbeitet im Audio-Block */
+static volatile float s_model_trim = 1.0f;     /* linear, Ausgleich der Modell-Lautheit */
 static float s_cur_trim = 1.0f;
 static fir_t s_fir, s_fir_r;
-static float s_ir[IR_SLOTS][IR_LEN];
+static float s_ir[IR_SLOTS][IR_LEN] __attribute__((section(".itcm_data")));   /* not cleared at start: chain_init does it */
 static uint8_t s_ir_valid[IR_SLOTS];
 
 /* staging (main) -> active (audio) */
 typedef struct {
+    float master;                             /* MASTER knob, linear: drums and looper playback */
+    float rec_gain;                           /* output level without MASTER: what the looper records */
     float in_trim, in_gain, out_gain;         /* in_trim: globaler Eingangspegel; in_gain: Trim * Gain des Presets */
     bool amp_on, cab_on;
     int ir_slot, ir_slot_r;                   /* ir_slot_r < 0: rechts = links */
     bq_coef_t eq[4];
-    bool gate_on;
+    bool gate_on, hiss_on;
     float gate_thr, gate_floor, gate_rel;     /* linear; rel = Koeffizient je Sample */
 } rt_params_t;
 static rt_params_t s_stage, s_active;
@@ -34,6 +43,18 @@ static volatile int s_fir_slot = -1, s_fir_slot_r = -1;          /* IR currently
 static volatile uint32_t s_ir_dirty;           /* bit per slot: slot content changed */
 static chain_params_t s_user;
 static bq_state_t s_eq_state[4];
+
+/* Switching without pops (audio side). A change of amp or cab fades the sound out first, is applied in silence and fades in again: after a new amp only when
+ * it has settled (its memory is about 130 ms long and starts empty). Echo and reverb come later in the chain and ring on. Gains glide. */
+#define SW_OUT 8                               /* blocks of 0.67 ms */
+#define SW_IN 16
+#define SW_HOLD 30                             /* cab or on/off: longer than the UI needs to send a preset */
+#define SW_HOLD_AMP 200
+#define SW_MORE 12                             /* any other setting that arrives in the silence */
+static bool s_playing;                         /* false until the first block: the first settings apply at once */
+static int s_sw_hold;
+static float s_sw_g = 1.0f, s_og, s_ig, s_mg = 1.0f;
+static float s_weights[NAM_A2L_NWEIGHTS] __attribute__((section(".itcm_data")));      /* loading an amp straight from flash took 2.5 blocks */
 
 /* Noise Gate + Pegel (Audio-Kontext) */
 static float s_gate_env, s_gate_g = 1.0f;
@@ -100,7 +121,11 @@ static bq_coef_t bq_peak(float f0, float gain_db, float Q)
 void chain_init(void)
 {
     s_have_model = false; s_model_clear = false;   /* die Firmware liefert kein Modell mit: ohne Paket Bypass */
+    s_playing = false; s_sw_hold = 0; s_sw_g = 1.0f; s_model_req = 0;
     fir_init(&s_fir);
+    drums_init();
+    effects_init();
+    hiss_reset();
     memset(s_ir_valid, 0, sizeof s_ir_valid);
     memset(s_eq_state, 0, sizeof s_eq_state);
     /* default IR slot 0: unity impulse until something is uploaded */
@@ -115,6 +140,7 @@ void chain_init(void)
     s_active = s_stage; s_active_seq = s_stage_seq;
 }
 
+HOT float chain_master(void) { return s_mg; }
 void chain_get_params(chain_params_t *p) { *p = s_user; }
 int chain_ir_valid(int slot) { return slot >= 0 && slot < IR_SLOTS && s_ir_valid[slot]; }
 
@@ -125,11 +151,13 @@ void chain_set_params(const chain_params_t *p)
     r.in_trim = db2lin(p->in_trim_db);
     r.in_gain = db2lin(p->in_trim_db + p->in_gain_db);
     r.out_gain = db2lin(p->out_db);
+    r.master = db2lin(p->master_db);
+    r.rec_gain = db2lin(p->out_db - p->master_db);
     r.amp_on = p->amp_on;
     r.cab_on = p->cab_on && chain_ir_valid(p->ir_slot);
     r.ir_slot = p->ir_slot;
     r.ir_slot_r = chain_ir_valid(p->ir_slot_r) ? p->ir_slot_r : -1;
-    r.gate_on = p->gate_on;
+    r.gate_on = p->gate_on; r.hiss_on = p->hiss_on;
     r.gate_thr = db2lin(p->gate_thr_db);
     r.gate_floor = db2lin(-p->gate_depth_db);
     r.gate_rel = 1.0f / ((p->gate_rel_ms < 5.0f ? 5.0f : p->gate_rel_ms) * (SR * 0.001f));
@@ -187,16 +215,18 @@ void chain_load_ir48(int slot, const float *h, int len)
     chain_set_params(&s_user);
 }
 
-static const float *volatile s_model_req;     /* gesetzt im Main-Kontext, abgearbeitet im Audio-Block */
-static volatile float s_model_trim = 1.0f;     /* linear, Ausgleich der Modell-Lautheit */
 void chain_clear_model(void) { s_model_req = 0; s_model_clear = true; }
 int chain_has_model(void) { return s_have_model; }
 void chain_set_model(const float *weights, float trim_db)
 {
     if (!weights) return;
     s_model_clear = false;
+    s_model_req = 0;                             /* from here on the audio does not look at s_weights */
+    __asm__ volatile("dmb");
+    for (int i = 0; i < NAM_A2L_NWEIGHTS; i++) s_weights[i] = weights[i];
     s_model_trim = db2lin(trim_db);
-    s_model_req = weights;
+    __asm__ volatile("dmb");
+    s_model_req = s_weights;
 }
 
 void chain_load_ir(int slot, const float *h, int len)
@@ -227,16 +257,32 @@ HOT static void eq_run(float *x, int n)
     }
 }
 
+/* true while the sound still fades out for a change of amp or cab: nothing new is applied yet */
+HOT static bool switching(void)
+{
+    const bool more = s_active_seq != s_stage_seq, amp = s_model_req || s_model_clear;
+    if (!s_playing) return false;
+    if (amp || (more && (s_stage.amp_on != s_active.amp_on || s_stage.cab_on != s_active.cab_on || (s_stage.cab_on && (s_stage.ir_slot != s_active.ir_slot || s_stage.ir_slot_r != s_active.ir_slot_r))))) {
+        if (s_sw_g > 0.0f) return true;
+        const int h = amp ? SW_HOLD_AMP : SW_HOLD; if (s_sw_hold < h) s_sw_hold = h;
+    } else if (more && s_sw_g == 0.0f && s_sw_hold < SW_MORE) s_sw_hold = SW_MORE;
+    return false;
+}
+
+/* gain of the last block -> of this one, reached exactly after some 15 ms */
+HOT static float glide(float now, float want) { const float d = want - now; return d < 1e-6f && d > -1e-6f ? want : now + 0.35f * d; }
+
 HOT void chain_process(const float *in, float *outl, float *outr, int n)
 {
     static float buf[CHAIN_BLOCK], buf2[CHAIN_BLOCK], bufr[CHAIN_BLOCK];
-    if (s_active_seq != s_stage_seq) { s_active = s_stage; s_active_seq = s_stage_seq; }
-    if (s_model_clear) { s_model_clear = false; s_have_model = false; s_cur_trim = 1.0f; }
-    if (s_model_req) {                           /* Modellwechsel zwischen zwei Blocks */
+    const bool leaving = switching(); bool fresh_amp = false;
+    if (!leaving && s_active_seq != s_stage_seq) { s_active = s_stage; s_active_seq = s_stage_seq; }
+    if (!leaving && s_model_clear) { s_model_clear = false; s_have_model = false; s_cur_trim = 1.0f; }
+    if (!leaving && s_model_req) {                           /* Modellwechsel zwischen zwei Blocks */
         const float *w = s_model_req; s_model_req = 0;
         nam_a2l_init(&s_nam, w, NAM_A2L_NWEIGHTS);
         s_cur_trim = s_model_trim;
-        s_have_model = true;
+        s_have_model = true; fresh_amp = s_playing;
     }
     if (s_active.cab_on) {                       /* (re)load IR between blocks when needed */
         const int sl = s_active.ir_slot;
@@ -257,7 +303,15 @@ HOT void chain_process(const float *in, float *outl, float *outr, int n)
     for (int i = 0; i < n; i++) { float a = in[i] < 0 ? -in[i] : in[i]; if (a > pk) pk = a; }
     pk *= s_active.in_trim;                      /* Anzeige und Gate sehen den eingestellten Pegel */
     if (pk > s_pk_in) s_pk_in = pk;
-    const float g = s_active.in_gain;
+    if (!s_playing) s_ig = s_active.in_gain;
+    float g = s_ig; s_ig = glide(g, s_active.in_gain); const float dg = (s_ig - g) * (1.0f / CHAIN_BLOCK);
+    static float clean[CHAIN_BLOCK];
+    hiss_process(in, clean, n, s_active.hiss_on); in = clean;
+    if (s_active.hiss_on) {                      /* the gate listens behind the filter, so its threshold can sit below quiet notes */
+        pk = 0.0f;
+        for (int i = 0; i < n; i++) { float a = in[i] < 0 ? -in[i] : in[i]; if (a > pk) pk = a; }
+        pk *= s_active.in_trim;
+    }
     if (s_active.gate_on) {
         s_gate_env = pk > s_gate_env ? pk : s_gate_env * 0.92f;         /* ~8 ms Abfall (je Block) */
         if (s_gate_env > s_active.gate_thr) { s_gate_open = true; s_gate_hold = 75; }           /* 50 ms Hold */
@@ -267,26 +321,63 @@ HOT void chain_process(const float *in, float *outl, float *outr, int n)
         const float tgt = s_gate_open ? 1.0f : s_active.gate_floor;
         const float c = s_gate_open ? 0.02f : s_active.gate_rel;                                 /* Attack ~1 ms */
         float gg = s_gate_g;
-        for (int i = 0; i < n; i++) { gg += (tgt - gg) * c; buf[i] = in[i] * g * gg; }
+        for (int i = 0; i < n; i++) { gg += (tgt - gg) * c; g += dg; buf[i] = in[i] * g * gg; }
         s_gate_g = gg;
     } else {
         s_gate_open = true; s_gate_g = 1.0f; s_gate_env = 0.0f;
-        for (int i = 0; i < n; i++) buf[i] = in[i] * g;
+        for (int i = 0; i < n; i++) { g += dg; buf[i] = in[i] * g; }
     }
-    if (s_active.amp_on && s_have_model) nam_a2l_process(&s_nam, buf, buf2, n);
+    { float beat; effects_clock(drums_beat(&beat) ? beat : -1.0f); }          /* arpeggios and slicer run with the drums */
+    effects_pre(buf, n);                         /* FX, DRIVE */
+    if (fresh_amp) memset(buf2, 0, sizeof buf2);  /* loading took a good part of this block, and it is silent anyway */
+    else if (s_active.amp_on && s_have_model) nam_a2l_process(&s_nam, buf, buf2, n);
     else memcpy(buf2, buf, (size_t)n * sizeof(float));
     eq_run(buf2, n);
-    const bool sep = s_active.cab_on && s_active.ir_slot_r >= 0;
+    bool sep = s_active.cab_on && s_active.ir_slot_r >= 0;
     if (s_active.cab_on) fir_process(&s_fir, buf2, buf, n);
     else memcpy(buf, buf2, (size_t)n * sizeof(float));
     if (sep) fir_process(&s_fir_r, buf2, bufr, n);
-    const float og = tuner_active() ? 0.0f : s_active.out_gain * s_cur_trim;      /* Stimmgeraet: Ausgang stumm */
+    float sg = s_sw_g;                           /* fade around a change of amp or cab */
+    if (leaving) s_sw_g = sg > 1.0f / SW_OUT ? sg - 1.0f / SW_OUT : 0.0f;
+    else if (s_sw_hold > 0) { s_sw_hold--; s_sw_g = 0.0f; }
+    else if (sg < 1.0f) s_sw_g = sg + 1.0f / SW_IN;
+    if (sg != 1.0f || s_sw_g != 1.0f) {
+        const float d = (s_sw_g - sg) * (1.0f / CHAIN_BLOCK);
+        for (int i = 0; i < n; i++) { sg += d; const float w = sg * sg * (3.0f - 2.0f * sg); buf[i] *= w; bufr[i] = sep ? bufr[i] * w : 0.0f; }
+    }
+    if (effects_post_active()) {                 /* MOD, DELAY, REVERB: stereo from here on */
+        if (!sep) { memcpy(bufr, buf, (size_t)n * sizeof(float)); sep = true; }
+        effects_post(buf, bufr, n);
+    }
+    const bool mute = tuner_active();
+    const float ow = mute ? 0.0f : s_active.out_gain * s_cur_trim;      /* Stimmgeraet: Ausgang stumm */
+    if (!s_playing) { s_og = ow; s_mg = s_active.master; }
+    s_mg = glide(s_mg, s_active.master);         /* glides like the output level it is part of */
+    s_playing = true;
+    float og = s_og; s_og = glide(og, ow); const float dog = (s_og - og) * (1.0f / CHAIN_BLOCK);
     float po = 0.0f;
     for (int i = 0; i < n; i++) {
-        outl[i] = buf[i] * og; outr[i] = (sep ? bufr[i] : buf[i]) * og;
+        og += dog; outl[i] = buf[i] * og; outr[i] = (sep ? bufr[i] : buf[i]) * og;
         float a = outl[i] < 0 ? -outl[i] : outl[i], b = outr[i] < 0 ? -outr[i] : outr[i];
         if (b > a) a = b;
         if (a > po) po = a;
+    }
+    const float mg = mute ? 0.0f : s_active.master;
+    int added = looper_mix(outl, outr, buf, sep ? bufr : buf, n, mute ? 0.0f : s_active.rec_gain * s_cur_trim, mg);
+    added |= drums_mix(outl, outr, n, mg);
+    if (added) {
+        po = 0.0f;                               /* meter and clip flag see the sum before it is limited */
+        for (int i = 0; i < n; i++) {
+            float a = outl[i], b = outr[i];
+            const float aa = a < 0 ? -a : a, ab = b < 0 ? -b : b;
+            if (aa > po) po = aa;
+            if (ab > po) po = ab;
+            if (a > 0.999f) a = 0.999f;
+            if (a < -0.999f) a = -0.999f;
+            if (b > 0.999f) b = 0.999f;
+            if (b < -0.999f) b = -0.999f;
+            outl[i] = a; outr[i] = b;
+        }
     }
     if (po > s_pk_out) s_pk_out = po;
     if (po > 0.98f) s_clip = true;

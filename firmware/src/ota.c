@@ -1,5 +1,7 @@
 #include <string.h>
 #include "ota.h"
+#include "audioclk.h"
+#include "pinfind.h"
 #include "qspi.h"
 #include "profiles.h"
 
@@ -62,8 +64,11 @@ int ota_handle(const uint8_t *f, int n, uint8_t *reply)
         body[0] = (uint8_t)r; body[1] = 2; wr32(body + 2, id); wr32(body + 6, QSPI_USER_START); wr32(body + 10, QSPI_USER_END);
         body[14] = (uint8_t)profiles_init(); body[15] = (uint8_t)profiles_model_count(); body[16] = (uint8_t)profiles_ir_count();
         wr32(body + 17, QSPI_STAGE_START); wr32(body + 21, QSPI_STAGE_END);
-        { uint8_t a, m; uint16_t u, o; rt_load(&a, &m, &u, &o); body[25] = a; body[26] = m; body[27] = (uint8_t)u; body[28] = (uint8_t)(u >> 8); body[29] = (uint8_t)o; body[30] = (uint8_t)(o >> 8); }
-        bl = 31; break;
+        { uint8_t a, m; uint16_t u, o; rt_load(&a, &m, &u, &o); body[25] = a; body[26] = m; body[27] = (uint8_t)u; body[28] = (uint8_t)(u >> 8); body[29] = (uint8_t)o; body[30] = (uint8_t)(o >> 8); body[31] = audio_restarts(); }
+#if PINFIND
+        wr32(body + 2, 0x50000000u | pinfind_free());      /* test build: free pins instead of the flash chip's number */
+#endif
+        bl = 32; break;
     }
     case 0x02: {                                   /* NAME: kind u8 (0 Modell, 1 IR), index u8 -> 40 Byte Name */
         if (len != 2) { body[0] = (uint8_t)-3; break; }

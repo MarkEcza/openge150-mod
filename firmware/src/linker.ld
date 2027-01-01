@@ -4,8 +4,8 @@
  * FlexRAM set up in Reset_Handler like stock: ITCM 128 KB, DTCM 320 KB, OCRAM 64 KB
  * ITCM 0x00000000 : .ramfunc (audio ISR / DSP)
  * DTCM 0x20000000 : .data .bss (NAM state ~100 KB) stack
- * OCRAM 0x20200000: .ocram (NOINIT)
- * SDRAM (32 MB at 0x80000000) is on the board but NOT initialized, therefore not mapped here
+ * OCRAM 0x20200000: .ocram (NOINIT): left delay line
+ * SDRAM (32 MB at 0x80000000): started by sdram.c after the audio, only used by the looper through a pointer, not mapped here
  */
 ENTRY(Reset_Handler)
 
@@ -77,6 +77,9 @@ SECTIONS
   } > DTCM
 
   .ocram (NOLOAD) : { *(.ocram .ocram.*) } > OCRAM
+
+  /* cab responses: only read when a cab is loaded into the FIR (NOINIT, chain_init clears them) */
+  .itcm_data (NOLOAD) : ALIGN(8) { *(.itcm_data .itcm_data.*) } > ITCM
 
   __image_end = LOADADDR(.data) + SIZEOF(.data);
 }
