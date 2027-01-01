@@ -1,30 +1,132 @@
-# OpenGE150
+# openge150-mod
 
-Open firmware for the **Mooer GE150** guitar multi-effects pedal, which has two chips: an i.MX RT1052 (DSP) and a GD32F103 (display and controls).
+Modified open firmware and editor for the **Mooer GE150** guitar multi-effects pedal.
 
-- **DSP (RT1052):** Neural Amp Modeler **A2-Lite** (bit-exact port of NeuralAmpModelerCore), noise gate, 4-band amp EQ, stereo cabinet IR (FIR), level meters and CPU-load report.
-- **UI (GD32):** graphical display, 32 presets, USB-MIDI (program change / CC, send and receive, see the [manual](https://dtnprt.github.io/OpenGE150/manual.html) and the [MIDI list](https://dtnprt.github.io/OpenGE150/midi.html)), volume pedal, large preset view.
-- **Web editor** (`editor/`, Chrome or Edge, WebMIDI/WebHID): edit presets, load NAM models and cabinet IRs (also from TONE3000), update both chips over USB.
-- No debug probe needed: the web editor installs both chips through the device's update mode. **[Installation guide](https://dtnprt.github.io/OpenGE150/guide.html)**. See `docs/FLASHING.md` for how the chips are updated and how to go back to the original firmware.
+This is based on **[OpenGE150 by dtnprt](https://github.com/dtnprt/OpenGE150)** (MIT). That project did the hard part: working out the hardware,
+booting both chips with its own code, running Neural Amp Modeler on the pedal, and a browser editor and installer. Its commits by j-zero are kept in the
+history of this repository. This version adds effects, drums, a looper, a new pedal screen and a new editor. It is separate from the original:
+please report problems with it here, not there.
 
-> **Status: experimental.** It runs on the author's device. Flashing can make a device unusable. Read `docs/FLASHING.md` first and **back up your device's QSPI flash** before changing anything.
+![The editor: signal chain with the delay open](docs/img/editor-sound.png)
 
-## What is not included
-- No Mooer firmware, models or IRs. You need your own copy of the original firmware package (for going back) and your own flash backup.
-- No third-party amp captures or IRs. The DSP firmware contains only a small demo pack (`demo/`: `A2.nam` from NeuralAmpModelerCore, MIT, license text next to it, and our own synthetic cabinet IR). It is used until you load your own models with the editor.
+> **Experimental. Original GE150 only**, not the GE150 Pro, Plus or Max. Installing replaces Mooer's firmware completely: the Mooer amps and effects are gone.
+> It can leave the pedal unusable and may void the warranty. This version has run on one pedal. Use it at your own risk.
 
-## Building the DSP firmware
+## What was added
+
+| | |
+|---|---|
+| **Effects** | Five blocks per preset with 30 types: FX, Drive, Mod, Delay and Reverb. Includes foot wah and whammy on the expression pedal, synth lead and bass, arpeggios, octaver, slicer, reverse and shimmer. |
+| **Drums** | Built-in patterns, 40 to 240 BPM, tap tempo. Arpeggio and slicer follow the tempo. |
+| **Looper** | Up to 80 seconds with overdub and undo. |
+| **Pedal screen** | New main screen with a picture of each effect, large preset view, effect, drum and looper screens, and a tuner with a guitarist who reacts to your tuning. |
+| **Editor** | Whole signal chain on one page, every knob live, undo, compare with the stored sound, a library of sounds to try without storing, presets swapped by dragging. |
+| **Hiss** | Filters for steady noise from the input. |
+| **USB recording** | The micro-USB socket as a sound card for recording, 48 kHz, 24 bit. **Only tested against a simulated computer so far.** |
+
+From the original: NAM A2-Lite amp models, noise gate, EQ, stereo cab IRs, 32 presets, USB-MIDI, and installing through the browser without a debug probe.
+
+## Screenshots
+
+**The pedal** (drawn by the real screen code, running on a PC)
+
+| | | |
+|---|---|---|
+| ![Main screen](editor/img/main.png) | ![After touching a knob](editor/img/edit.png) | ![Large preset view](editor/img/big.png) |
+| ![An effect](editor/img/effect.png) | ![Drums](editor/img/drums.png) | ![Looper](editor/img/looper.png) |
+| ![Tuner](editor/img/tuner.png) | ![Name editor](editor/img/name.png) | ![Settings](editor/img/settings.png) |
+
+**The editor** (demo mode)
+
+![Arpeggio, with the sound library on the left](docs/img/editor-effects.png)
+![Drums](docs/img/editor-drums.png)
+![Installer](docs/img/editor-install.png)
+
+## Open the editor
+
+You need Chrome or Edge on a computer, Python for the small local web server, and a USB cable to the pedal's **USB-B** port.
+
 ```
-./setup.sh                                  # ARM toolchain, Python packages
-cd firmware && make                         # build/ge150_nam_test.bin
-cd ../firmware_gd32 && make                 # build/ge150_gd32_padded.bin
-cd .. && tools/make_webfw.py                # copy both into the web editor (editor/firmware/)
+git clone https://github.com/MarkEcza/openge150-mod.git
+cd openge150-mod
+python -m http.server 8000 --bind 127.0.0.1
 ```
-The boot header (`firmware/src/boot_header.c`) is our own, written from the NXP reference manual and the flash data sheet. It has no DCD, so the SDRAM on the board stays unused.
 
-## Layout
-`firmware/` DSP firmware (no vendor SDK) | `firmware_gd32/` UI firmware | `editor/` web editor | `tools/` command line tools (`ogtool.py`, pack builder) |
-`nam/` NAM core development and reference tests | `docs/` hardware, protocols, flashing | `demo/` demo pack | `re/tools/update_protocol.py` update-mode client
+Open <http://127.0.0.1:8000/editor/>. **Try the demo** works without a pedal.
 
-## License
-MIT, see `LICENSE`. Third-party parts: `THIRD_PARTY_NOTICES.md`. "Mooer" and "GE150" are trademarks of their owners; this project is not affiliated with Mooer.
+## Install
+
+### From Mooer's firmware
+1. Download **GE150_V1.3.8** from [Mooer's GE150 page](https://www.mooeraudio.com/companyfile/GE150-Downloads-146.html) and keep the ZIP. It is your way back and is not included here.
+2. Start the pedal normally once. If its screen stays white or blank then, stop: installing does not repair that.
+3. Close all Mooer software. Switch the pedal off, connect USB-B, hold **both foot switches** and switch it on. This is the update mode.
+4. In the editor open **Install & restore**, go through the steps, choose **GE150 Bootloader** in the browser window and click **Install OpenGE150**.
+5. Erasing comes first and can look stuck for up to two minutes. Do not unplug anything until it says **Done**. Then switch the pedal off and on.
+
+A plain white screen *in update mode* does not have to mean a fault: one pedal showed it and still answered over USB.
+The same steps with more help: `editor/guide.html` (<http://127.0.0.1:8000/editor/guide.html>).
+
+### From the original OpenGE150
+Connect to the pedal normally, save your presets under **Settings**, then use **Install & restore > Update a pedal that already runs OpenGE150**.
+Install the DSP image `editor/firmware/openrt.bin` first and the UI image `opengd32.bin` second.
+
+### Back to Mooer's firmware
+**Install & restore > Go back to Mooer's firmware**, with the ZIP from step 1. Update mode is in a separate part of the pedal that the installer never overwrites.
+Background: [docs/FLASHING.md](docs/FLASHING.md).
+
+## Sounds
+
+Presets refer to amps and cabs by position, so load the files of one set in the order of their numbers. Importing presets replaces slots: save your own first.
+
+- **[`sounds/`](sounds/README.md)**: complete set with six own amp designs, six cabs and presets. MIT.
+- **[`sounds/real/`](sounds/real/README.md)**: nine captures of real amps (GPL-3.0) and presets. The measured cabs that belong to it are **not in this repository**, because their licence is unclear. The README there says where they come from and how to prepare them yourself.
+
+To load: **Models & IRs**, add the `.nam` and `.wav` files, **Upload to pedal**. Then **Settings > Load presets from a file** and **Store all in pedal**.
+
+## Using it
+
+[Manual](editor/manual.html) and [MIDI list](editor/midi.html) are web pages; open them from the editor. The short version: left foot switch = previous preset, hold = tuner.
+Right = next preset, hold = looper. RHYTHM = drums. Top knob changes a value, bottom knob selects it. SAVE twice stores the preset.
+
+## Build and test
+
+Debian or Ubuntu (`setup.sh` installs the tools); other systems need `arm-none-eabi-gcc`, `make` and Python 3.
+
+```
+./setup.sh
+cd firmware && make             # DSP
+cd ../firmware_gd32 && make     # screen and controls
+cd .. && tools/make_webfw.py    # copies both into editor/firmware/
+```
+
+```
+python firmware/tests/run_host_tests.py          # effects, looper, drums, USB
+python firmware_gd32/tests/ui_host_test.py out   # pedal screen, writes pictures to out/
+node editor/test/ui_smoke.mjs                    # editor; each file in editor/test/ runs on its own
+```
+
+| Folder | Content |
+|---|---|
+| `firmware/` | DSP firmware (i.MX RT1052), no vendor SDK |
+| `firmware_gd32/` | screen, controls, USB-MIDI (GD32F103) |
+| `editor/` | web editor, installer, manual |
+| `sounds/` | amps, cabs, presets and the scripts that made them |
+| `docs/` | hardware notes, protocols, flashing |
+| `tools/`, `nam/`, `re/`, `demo/` | command line tools, NAM reference tests, update-mode client, demo pack |
+
+`tools/pinfinder/` is a test build and an ESP32 sketch for finding free pins on the board. It has not been tried on the board's pins yet.
+
+## Known limits
+- USB ids 1209:0001 (MIDI, from the original) and 1209:0002 (recording) are shared test ids of pid.codes, for development only. A product or a wider release needs its own.
+- USB recording is untested on real hardware. Synths and arpeggios follow one note at a time.
+
+## Credits and licence
+- **[OpenGE150](https://github.com/dtnprt/OpenGE150)** by dtnprt and contributors: the project this is built on. MIT.
+- **[NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore)** by Steven Atkinson: the amp modelling. MIT.
+- **Amp captures** by Tim R, Phillipe P, Sascha S, Helga B and Jason Z, from [pelennor2170/NAM_models](https://github.com/pelennor2170/NAM_models). GPL-3.0.
+- **[Kuudere Visual Novel Sprite](https://opengameart.org/content/kuudere-visual-novel-sprite)** by LisadiKaprio: basis of the tuner guitarist. CC BY 4.0, changed.
+- **Terminus** font. SIL OFL 1.1.
+
+Code: MIT, see [LICENSE](LICENSE). The files in `sounds/real/amps/` are GPL-3.0. Details: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Unofficial, and not affiliated with or supported by Mooer Audio. "Mooer" and "GE150" are trademarks of their owners. No Mooer firmware, models or IRs are included.

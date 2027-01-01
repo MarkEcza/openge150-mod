@@ -12,8 +12,12 @@ Stand 2026-12-15: gebaut, Editor-Seite gegen ein simuliertes Gerät getestet (`e
 | 03 | PC -> GD32 | NAME `kind idx` (0 Modell, 1 IR) -> `43` + ASCII |
 | 10 | PC -> GD32 | SET `blk par hi lo` -> `50 status` (blk 2 AMP, 3 CAB, 4 NS; par 0 = an/aus, 1 = Typ, 2+j = Parameter j; Wert 14 Bit) |
 | 11 | PC -> GD32 | SYS `id hi lo` -> `51 status` (id 0 Pedal an/aus, ab v0.23 Teil des Presets; 1 Kalibrierung zurücksetzen, global) |
-| 16 | PC -> GD32 | SGET -> `56` + 13 Bytes: `eq_on cab_r ped_tgt flags midi_ch ped_mode view n_cab tun_hz_hi tun_hz_lo tun_conf tun_fresh in_trim` (in_trim = Eingangspegel in dB + 20, ab v0.24; flags: 1 MIDI send PC AUS, 2 receive PC AUS, 4 CC AUS, 8 Cab-Sim AUS, 16 Grossanzeige; view 0 normal / 1 Debug / 2 Tuner; Tuner-Frequenz in 0,1 Hz) |
-| 17 | PC -> GD32 | SSET `id hi lo` -> `57 status`. id: 0 EQ an, 1 CAB R (0 = wie links, 1..n), 2 Pedal-Ziel (0 Ausgang / 1 Eingang), 3 MIDI send PC, 4 MIDI receive PC, 5 MIDI CC (je 1 = an), 6 Cab-Sim global, 7 Grossanzeige, 8 MIDI-Kanal (0..15, 16 = Omni), 9 Tuner an/aus, 10 Einstellungen + Presets im Flash speichern, 11 Eingangspegel (dB + 20, 0..40; global, vor Pegelanzeige, Gate und Gain) |
+| 16 | PC -> GD32 | SGET -> `56` + 13 Bytes: `eq_on cab_r ped_tgt flags midi_ch ped_mode view n_cab tun_hz_hi tun_hz_lo tun_conf tun_fresh in_trim` (in_trim = Eingangspegel in dB + 20, ab v0.24; flags: 1 MIDI send PC AUS, 2 receive PC AUS, 4 CC AUS, 8 Cab-Sim AUS, 16 Grossanzeige; view 0 normal / 1 Debug / 2 Tuner; Tuner-Frequenz in 0,1 Hz). Ab v0.25 sechs weitere Bytes: `drum_on drum_pattern bpm_hi bpm_lo drum_level drum_patterns`, siehe `DRUMS.md` |
+| 17 | PC -> GD32 | SSET `id hi lo` -> `57 status`. id: 0 EQ an, 1 CAB R (0 = wie links, 1..n), 2 Pedal-Ziel (0 Ausgang / 1 Eingang), 3 MIDI send PC, 4 MIDI receive PC, 5 MIDI CC (je 1 = an), 6 Cab-Sim global, 7 Grossanzeige, 8 MIDI-Kanal (0..15, 16 = Omni), 9 Tuner an/aus, 10 Einstellungen + Presets im Flash speichern, 11 Eingangspegel (dB + 20, 0..40; global, vor Pegelanzeige, Gate und Gain). Ab v0.25: 12 Drums an, 13 Pattern, 14 Tempo in BPM, 15 Drum-Pegel (`DRUMS.md`) |
+| 18 | PC -> GD32 | FXGET `preset` (0..31, 7F = aktueller Zustand) -> `58 avail` + 30 Bytes Effektsatz, ab v0.25, siehe `EFFECTS_LOOPER.md` |
+| 19 | PC -> GD32 | FXSET `block par hi lo` (sofort wirksam) -> `59 status` |
+| 1A | PC -> GD32 | FXPUT `preset` + 30 Bytes Effektsatz (ins RAM, wie PSET) -> `5A status` |
+| 1B | PC -> GD32 | LOOP `action hi lo` -> `5B status state pos_hi pos_lo len_hi len_lo level flags` |
 | 30 | PC -> GD32 | FWINFO -> `70` + enc7{status, proto, Zwischenspeicher u32, max. Laenge u32, Version major minor} |
 | 34 | PC -> GD32 | FWERASE enc7{len u32} -> `74 status` (Zwischenspeicher fuer len Byte loeschen) |
 | 31 | PC -> GD32 | FWDATA enc7{off u32, <=256 Byte} -> `71 status` (wiederholbar: gleiche Daten erneut schreiben ist ok) |
@@ -34,15 +38,20 @@ dann AMP p0..p5 (Gain, Bass, Mid, Treble, Presence, Master) und NS p0..p2 (Schwe
 - GD32 -> RT: `FB 89 dB+20` globaler Eingangspegel (ab RT v0.4, aeltere ignorieren ihn).
 - GD32 -> RT: `FB 88 1/0` Tuner an/aus (Ausgang stumm; der RT schaltet den Tuner bei jedem Handshake-Poll `FB 86` aus).
 - RT -> GD32: **`E5 in out flags`** alle 50 ms (je 7 Bit). Pause 300 ms nach jedem Upload-Rahmen, damit sich Antworten nicht mischen.
+- GD32 -> RT, ab UI v0.25 / RT v0.5: `FB 8A..8D` Drums (an, Pattern, Tempo, Pegel), `FB 8E` Looper-Aktion, `FB 8F` Looper-Pegel;
+  `F0 F1 F7 F8 F9` Effektbloecke (`81` = 0 aus, sonst Typ + 1; `82 83 84` = p0..p2). Die Effekte im RT bleiben aus, bis einmal
+  `FB 8F` angekommen ist: Eine aeltere UI-Firmware sendet beim Start noch Mooer-Werte fuer diese Bloecke.
+- RT -> GD32, ab RT v0.5: `E9 state pos flags` und `EA len_hi len_lo 0` zum Looper. Zusaetzlich zu `EFFECTS_LOOPER.md` kommen beide
+  in jedem Zustand mindestens einmal pro Sekunde, weil der GD32 beim Holen von Namen und bei Uploads einzelne Rahmen verlieren kann.
 - Upload-Rahmen `FD cmd lenL lenH payload crc16`: `01 INFO`, `02 NAME kind idx`, `10 ERASE`, `11 WRITE`, `12 CRC`, `13 APPLY` (siehe `firmware/src/ota.h`).
 
-## Bedienung am Gerät (v1)
-Encoder oben: Modell · Encoder unten: Wert · Taste unten: nächster Parameter (Gain..Master, Gate Thr/Rel/Dpt) ·
-Taste oben: NAM an/aus · TAP/RHYTHM: Cab-IR · Fußtaster links: Gate · rechts: Cab · EXP: Pedal an/aus · SYSTEM: Pedal-Kalibrierung zurücksetzen.
-Pedal: ADC-Kanal 11 (PC1) ist eine **ungeprüfte Annahme**; der Rohwert steht im Display (`r....`).
+## Bedienung am Gerät
+Ab UI-Firmware v0.25 siehe `PEDAL_CONTROLS.md`.
 
-## Nicht enthalten (v1)
-Presets und Speichern der Einstellungen im Gerät (nach dem Ausschalten gelten wieder die Startwerte), Reverb/Delay/Chorus, Szenen.
+## Speicherung im GD32 (ab v0.25)
+Kopf, Presets und Pedal-Kalibrierung in der 2-KB-Seite sind unveraendert. Dahinter liegt ein Zusatzblock von 656 Byte (Kennung, Version 1,
+Drum-Pattern, -Tempo und -Pegel, Looper-Pegel, 32 x 5 Effektbloecke, CRC32). Fehlt er oder ist er beschaedigt, gelten Startwerte
+und die Presets werden trotzdem geladen. Aeltere Firmware ignoriert ihn und schreibt ihn beim naechsten Speichern nicht mit.
 
 ## GD32-Selbstupdate (v0.16, `ogtool.py gd32update`, Editor-Abschnitt "UI firmware (GD32) over USB")
 Das App-Image (gelinkt fuer 0x08004000, `firmware_gd32/build/ge150_gd32_padded.bin`) wird erst in den Zwischenspeicher `0x08040000..` im GD32-Flash
@@ -53,3 +62,6 @@ status: 0 ok, 1 kein Zwischenspeicher/ungueltige Angabe, 2 Flashfehler, 3 Laenge
 Die erste Installation einer Firmware mit diesem Befehl braucht einmalig den Update-Modus (`update_protocol.py --flash-gd32`, laesst RT und Paket unangetastet).
 
 PGET (04) liefert ab v0.20 32 Datenbytes: die 30 bekannten plus `rsv0` (bit0 EQ aus, bit1 Pedal-Ziel Eingang, ab v0.23 bit2 Pedal an) und `rsv1` (CAB R). PSET (12) nimmt diese zwei Bytes optional am Ende an.
+
+PSET und FXPUT auf den gerade gewaehlten Platz: PSET laedt das Preset wie bisher sofort neu (die Aenderung ist hoerbar), FXPUT ab v0.25 ebenso. PSET laesst die
+gespeicherten Effekte des Platzes unveraendert; der Editor sendet erst PSET, dann FXPUT.
