@@ -1,7 +1,7 @@
 # Flashing OpenGE150 (no debug probe needed)
 
 ## First installation on an original GE150
-**Follow the step-by-step guide: `editor/guide.html`**.
+**Follow the step-by-step guide: https://markecza.github.io/openge150-mod/guide.html** (source: `editor/guide.html`).
 
 In short: start update mode, connect, "Install OpenGE150". The page brings both images and writes both chips in one session; they are
 checked (SHA-256, boot header, vector tables) before anything is erased. Only the way back needs Mooer's download.

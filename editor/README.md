@@ -1,7 +1,7 @@
 # OpenGE150 editor
 
 Static website, no installation, no build step, no external files. Needs Chrome or Edge on a computer, and `localhost` or HTTPS.
-The original project publishes its version at https://dtnprt.github.io/OpenGE150/.
+Online: https://markecza.github.io/openge150-mod/ (made by `tools/deploy_pages.sh`). The original project publishes its own version at https://dtnprt.github.io/OpenGE150/.
 
 ```
 cd <project folder>     # demo/ is there too

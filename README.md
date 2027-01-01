@@ -1,6 +1,8 @@
-# openge150-mod
+# Mooer GE150 custom firmware and editor (openge150-mod)
 
-Modified open firmware and editor for the **Mooer GE150** guitar multi-effects pedal.
+Unofficial open firmware and browser editor for the **Mooer GE150** guitar multi-effects pedal: NAM amp models, cab IRs, effects, synth, drums, looper and presets.
+
+**[Open the editor](https://markecza.github.io/openge150-mod/)** (Chrome or Edge, with a demo that needs no pedal) · [How to install](https://markecza.github.io/openge150-mod/guide.html) · [Manual](https://markecza.github.io/openge150-mod/manual.html) · [MIDI list](https://markecza.github.io/openge150-mod/midi.html)
 
 This is based on **[OpenGE150 by dtnprt](https://github.com/dtnprt/OpenGE150)** (MIT). That project did the hard part: working out the hardware,
 booting both chips with its own code, running Neural Amp Modeler on the pedal, and a browser editor and installer. Its history, with the commits by j-zero,
@@ -44,7 +46,9 @@ From the original: NAM A2-Lite amp models, noise gate, EQ, stereo cab IRs, 32 pr
 
 ## Open the editor
 
-You need Chrome or Edge on a computer, Python for the small local web server, and a USB cable to the pedal's **USB-B** port.
+Use **<https://markecza.github.io/openge150-mod/>** in Chrome or Edge on a computer, with a USB cable to the pedal's **USB-B** port. **Try the demo** works without a pedal.
+
+To run your own copy you need Python for a small local web server:
 
 ```
 git clone https://github.com/MarkEcza/openge150-mod.git
@@ -52,7 +56,7 @@ cd openge150-mod
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open <http://127.0.0.1:8000/editor/>. **Try the demo** works without a pedal.
+Then open <http://127.0.0.1:8000/editor/>.
 
 ## Install
 
@@ -64,7 +68,7 @@ Open <http://127.0.0.1:8000/editor/>. **Try the demo** works without a pedal.
 5. Erasing comes first and can look stuck for up to two minutes. Do not unplug anything until it says **Done**. Then switch the pedal off and on.
 
 A plain white screen *in update mode* does not have to mean a fault: one pedal showed it and still answered over USB.
-The same steps with more help: `editor/guide.html` (<http://127.0.0.1:8000/editor/guide.html>).
+The same steps with more help: [installation guide](https://markecza.github.io/openge150-mod/guide.html).
 
 ### From the original OpenGE150
 Connect to the pedal normally, save your presets under **Settings**, then use **Install & restore > Update a pedal that already runs OpenGE150**.
@@ -85,7 +89,7 @@ To load: **Models & IRs**, add the `.nam` and `.wav` files, **Upload to pedal**.
 
 ## Using it
 
-[Manual](editor/manual.html) and [MIDI list](editor/midi.html) are web pages; open them from the editor. The short version: left foot switch = previous preset, hold = tuner.
+[Manual](https://markecza.github.io/openge150-mod/manual.html) and [MIDI list](https://markecza.github.io/openge150-mod/midi.html). The short version: left foot switch = previous preset, hold = tuner.
 Right = next preset, hold = looper. RHYTHM = drums. Top knob changes a value, bottom knob selects it. SAVE twice stores the preset.
 
 ## Build and test
