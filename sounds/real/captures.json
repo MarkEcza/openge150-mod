@@ -1,0 +1,80 @@
+{
+ "source": "https://github.com/pelennor2170/NAM_models",
+ "commit": "944ca6718581c60cc5365586d2f378d740e181f3",
+ "license": "GPL-3.0",
+ "amps": [
+  {
+   "key": "1-twin",
+   "name": "Twin Clean",
+   "file": "Tim R Fender TwinVerb Norm Bright.nam",
+   "by": "Tim R",
+   "gear": "Fender Twin Reverb, normal channel, bright on",
+   "steps": 1500
+  },
+  {
+   "key": "2-magna",
+   "name": "Magna Warm",
+   "file": "Tim R Magnatone Super 59 Mkii Ch1 Norm.nam",
+   "by": "Tim R",
+   "gear": "Magnatone Super Fifty-Nine MkII, channel 1",
+   "steps": 1500
+  },
+  {
+   "key": "3-ac15",
+   "name": "AC15 Chime",
+   "file": "Phillipe P VOXAC15-JonAr1.nam",
+   "by": "Phillipe P",
+   "gear": "Vox AC15",
+   "steps": 3000
+  },
+  {
+   "key": "4-shirley",
+   "name": "Shirley Crunch",
+   "file": "Sascha S DirtyShirleyMini_crunch_G6.nam",
+   "by": "Sascha S",
+   "gear": "Friedman Dirty Shirley Mini, crunch, gain 6",
+   "steps": 3000
+  },
+  {
+   "key": "5-jcm",
+   "name": "JCM Crunch",
+   "file": "Tim R JCM2000 Crunch.nam",
+   "by": "Tim R",
+   "gear": "Marshall JCM2000, crunch",
+   "steps": 3000
+  },
+  {
+   "key": "6-splawn",
+   "name": "Splawn Lead",
+   "file": "Tim R Splawn Pro Mod G10 Gear 2.nam",
+   "by": "Tim R",
+   "gear": "Splawn Pro Mod, 2nd gear, gain 10",
+   "steps": 3000
+  },
+  {
+   "key": "7-5152",
+   "name": "5152 Lead",
+   "file": "Tim R 5152 Lead No Boost.nam",
+   "by": "Tim R",
+   "gear": "\"5152\" (name as given), lead channel, no boost",
+   "steps": 3000
+  },
+  {
+   "key": "8-6505",
+   "name": "6505 Boosted",
+   "file": "Helga B 6505+ Red ch - MXR Drive V2.nam",
+   "by": "Helga B",
+   "gear": "Peavey 6505+, red channel, boosted with an MXR drive",
+   "steps": 4000
+  },
+  {
+   "key": "9-dug",
+   "name": "dUg Bass",
+   "file": "Jason Z Tech21 dUg DP3X bass preamp pedal all dimed no shift.nam",
+   "by": "Jason Z",
+   "gear": "Tech 21 dUg DP-3X bass preamp, all controls up",
+   "steps": 3000,
+   "bass": true
+  }
+ ]
+}

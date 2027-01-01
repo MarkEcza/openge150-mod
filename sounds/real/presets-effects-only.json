@@ -1,0 +1,1302 @@
+{
+ "format": "OpenGE150-presets",
+ "version": 2,
+ "presets": [
+  {
+   "name": "FX Compressor",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 0,
+     "p": [
+      50,
+      45,
+      52
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Clean Boost",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 1,
+     "p": [
+      0,
+      50,
+      68
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Overdrive",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 0,
+     "p": [
+      42,
+      52,
+      52
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Distortion",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    28,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      58,
+      50,
+      46
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Fuzz",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    28,
+    65
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      70,
+      48,
+      44
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Foot Wah",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 3,
+     "p": [
+      50,
+      45,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Whammy",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 4,
+     "p": [
+      50,
+      70,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Chorus",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 0,
+     "p": [
+      25,
+      50,
+      48
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Phaser",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 2,
+     "p": [
+      22,
+      65,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Analog Echo",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 1,
+     "p": [
+      380,
+      40,
+      34
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Hall",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      60,
+      50,
+      34
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Ambient Wash",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 0,
+     "p": [
+      14,
+      35,
+      30
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 2,
+     "p": [
+      500,
+      50,
+      38
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      88,
+      42,
+      52
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Flanger",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 1,
+     "p": [
+      15,
+      60,
+      48
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Tremolo",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 3,
+     "p": [
+      45,
+      60,
+      100
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Auto Wah",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 2,
+     "p": [
+      55,
+      55,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Slapback",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 1,
+     "p": [
+      115,
+      10,
+      38
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Room",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      32,
+      52,
+      24
+     ]
+    }
+   }
+  },
+  {
+   "name": "FX Plate Solo",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    55,
+    80,
+    35
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 1,
+     "p": [
+      12,
+      55,
+      60
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      24
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      50,
+      52,
+      26
+     ]
+    }
+   }
+  }
+ ]
+}
