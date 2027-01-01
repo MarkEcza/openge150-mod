@@ -79,7 +79,8 @@
         <div>
           <ul>
             <li><b>Amps and cabs:</b> up to 16 Neural Amp Modeler (NAM A2-Lite) models and 16 cab IRs of your own</li>
-            <li><b>30 effects in five blocks:</b> from overdrive, delay and reverb to foot wah, whammy, synth, arpeggio and slicer</li>
+            <li><b>46 effects in five blocks:</b> from overdrive, delay and reverb to a harmonizer, octaver, synths, organ, talk box and whammy</li>
+            <li><b>Learn guitar on the pedal:</b> chords, scales, jam along and a note game, and it hears what you play</li>
             <li><b>Drums and a looper</b> of up to 80 seconds, and a tuner</li>
             <li><b>32 presets</b>, MIDI over USB, and this editor: you hear every knob while you turn it</li>
           </ul>
@@ -190,6 +191,9 @@
         <div class="panel " data-block="in" id="panel-in" hidden>
           <h2>Input</h2>
           <label class="field">Input level <input type="range" id="inLevel" min="-20" max="20" step="1" value="0"> <output id="inLevelV">0 dB</output></label>
+          <label class="field">Hiss filter <input type="range" id="hiss" min="0" max="100" step="5" value="50"> <output id="hissV">50 %</output></label>
+          <label class="field">Hiss threshold <input type="range" id="hissThr" min="-9" max="9" step="1" value="0"> <output id="hissThrV">0 dB</output></label>
+          <p class="hint">The filter learns the hiss of your guitar while you do not play and lowers only that. More strength: quieter pauses. Raise the threshold if hiss remains, lower it if notes fade out too early.</p>
           <p class="hint">Matches the pedal to your guitar, for all presets. It comes before the meter, the gate and Gain. It cannot remove distortion that already happens at the input jack. Use "Store settings in pedal" on the Settings page to keep it.</p>
         </div>
         <div class="panel c-gate" data-block="gate" id="panel-gate" hidden>

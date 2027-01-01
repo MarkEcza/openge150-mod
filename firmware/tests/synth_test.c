@@ -79,4 +79,54 @@ static void others(void)
     ok(r[1] > 20 * r[0] && r[1] > 0.1, "shimmer: an octave above the note rings in the tail (%+.0f dB), without it %+.0f dB", 20 * log10(r[1]), 20 * log10(r[0]));
     hiss(0); string_(24000, SEC, 220, 0.4f, 0); reset(); effects_set(0, true, 10, 60, 50, 50); run(3 * SEC); const double e1 = rms(out + 2 * 24480, 960), e2 = rms(out + 2 * 42000, 960); ok(e2 > 5 * e1, "swell: %.0f dB louder after 0.4 s than at the pick", 20 * log10(e2 / e1));
 }
-int main(void) { g_seed = 7; notes(); melody(); arpeggio(); others(); puts(fails ? "FAILED" : "synth: all ok"); return fails != 0; }
+/* the effects of v0.15 */
+static double lineof(const float *x, uint32_t from, uint32_t n, double hz) { double re = 0, im = 0; for (uint32_t i = 0; i < n; i++) { const double w = 0.5 - 0.5 * cos(2 * M_PI * i / n), p = 2 * M_PI * hz * i / 48000.0; re += w * x[2 * (from + i)] * cos(p); im += w * x[2 * (from + i)] * sin(p); } return 4 * sqrt(re * re + im * im) / n; }
+static double hzof(int n) { return 440 * pow(2, (n - 69) / 12.0); }
+static void harmonies(void)
+{
+    /* every note of C major and A minor, a third up, a sixth down and the triad: the right partner from the scale */
+    static const int sc[8] = { 60, 62, 64, 65, 67, 69, 71, 72 }, up3[8] = { 4, 3, 3, 4, 4, 3, 3, 4 }, dn6[8] = { -8, -9, -9, -8, -8, -9, -9, -8 }, up5[8] = { 7, 7, 7, 7, 7, 7, 6, 7 }; int bad = 0; double low = 1e9;
+    static const unsigned keyv[2] = { 0, 83 };                     /* C (0 of 23), Am (19 of 23) */
+    for (int key = 0; key < 2; key++) for (int m = 0; m < 3; m++) for (int k = 0; k < 8; k++) {
+        const int type = m == 1 && k & 1 ? 15 : 12; hiss(0.0008f); for (uint32_t i = 0; i < 2 * SEC; i++) { const double t = i / 48000.0; double v = 0; for (int h = 1; h < 6; h++) v += sin(2 * M_PI * h * hzof(sc[k]) * t) / h; in[4800 + i] += 0.12f * (float)v; }
+        reset(); effects_set(0, true, (unsigned)type, m == 0 ? 50 : m == 1 ? 10 : 100, keyv[key], 50); run(2 * SEC);
+        const int iv[2] = { m == 0 ? up3[k] : m == 1 ? dn6[k] : up3[k], m == 2 ? up5[k] : 0 };
+        for (int v = 0; v < (m == 2 ? 2 : 1); v++) {
+            const double want = line(SEC, 24000, hzof(sc[k] + iv[v])), a = line(SEC, 24000, hzof(sc[k] + iv[v] - 1)), b = line(SEC, 24000, hzof(sc[k] + iv[v] + 1)), q = want / fmax(1e-9, fmax(a, b)); if (q < low) low = q;
+            if (q < 4 || want < 0.02) { bad++; printf("     type %d key %d kind %d note %d: %.4f, neighbours %.4f %.4f\n", type, key, m, sc[k], want, a, b); }
+        }
+    }
+    ok(!bad, "harmony and duo synth: 64 voices, all the right note of the key (at least %.0f dB over the semitones beside it)", 20 * log10(low));
+}
+static void newer(void)
+{
+    hiss(0.0008f); string_(4800, 5 * SEC, 220, 0.35f, 0);
+    static const char *const nm[4] = { "pad", "sync lead", "duo", "organ" }; double f[4], rise[2];
+    for (int k = 0; k < 4; k++) { reset(); effects_set(0, true, 13u + (unsigned)k, k == 2 ? 90 : 50, k == 2 ? 0 : 20, 50); run(3 * SEC); f[k] = rms(out + 2 * SEC, 2 * SEC); ok(f[k] > 0.02 && line(SEC, 24000, 220) > 2.5 * line(SEC, 24000, 233.1), "%s plays the note (level %.3f, %.3f at the note)", nm[k], f[k], line(SEC, 24000, 220)); }
+    for (int k = 0; k < 2; k++) { reset(); effects_set(0, true, 13, 50, k ? 100 : 0, 50); run(3 * SEC); rise[k] = rms(out + 2 * 14400, 4800) / rms(out + 2 * 2 * SEC, 4800); } ok(rise[0] > 0.5 && rise[1] < 0.35, "pad: attack 0 is there after 0.2 s (%.2f), attack 100 still rising (%.2f)", rise[0], rise[1]);
+    /* organ: drawbars */
+    reset(); effects_set(0, true, 16, 0, 0, 50); run(3 * SEC); const double o1 = line(SEC, 24000, 880) / line(SEC, 24000, 220); reset(); effects_set(0, true, 16, 100, 0, 50); run(3 * SEC); const double o2 = line(SEC, 24000, 880) / line(SEC, 24000, 220); ok(o1 < 0.05 && o2 > 0.2, "organ: 2' drawbar out of the mix (%.3f) and in it (%.3f)", o1, o2);
+    /* talk box: the vowel moves the strongest region */
+    for (uint32_t i = 0; i < LEN; i++) { double v = 0; for (int h = 1; h < 30; h++) v += sin(2 * M_PI * h * 110.0 * i / 48000.0 + h * h); in[i] = 0.03f * (float)v; }
+    double c[2]; for (int k = 0; k < 2; k++) { reset(); effects_set(0, true, 17, k ? 70 : 20, 100, 50); run(2 * SEC); double a = 0, b = 0; for (int h = 2; h < 12; h++) a += pow(line(SEC, 24000, 110 * h), 2); for (int h = 14; h < 27; h++) b += pow(line(SEC, 24000, 110 * h), 2); c[k] = 10 * log10(b / a); } ok(fabs(c[0] - c[1]) > 4, "talk box: two vowels differ (%.1f dB and %.1f dB high against low)", c[0], c[1]);
+    /* drive: octave */
+    for (uint32_t i = 0; i < LEN; i++) in[i] = 0.1f * sinf((float)(2 * M_PI * 220 * (i % 4800) / 48000.0));
+    double oc[2]; for (int k = 0; k < 2; k++) { reset(); effects_set(1, true, k ? 3 : 2, 30, 60, 50); run(2 * SEC); oc[k] = line(SEC, 24000, 440) / line(SEC, 24000, 220); } ok(oc[1] > 1.0 && oc[1] > 3 * oc[0], "octave fuzz: octave %.1f dB against the note, fuzz %.1f dB", 20 * log10(oc[1]), 20 * log10(oc[0]));
+    /* a chord at full gain must not push the octave fuzz to one side and silence it */
+    for (uint32_t i = 0; i < LEN; i++) { const double t = (i % SEC) / 48000.0; in[i] = (float)(0.1 * (sin(2 * M_PI * 110 * t) + sin(2 * M_PI * 165 * t) + sin(2 * M_PI * 220 * t))); }
+    double lv[3]; for (int k = 0; k < 3; k++) { reset(); effects_set(1, true, 3, 10 + 40 * (uint32_t)k, 50, 50); run(2 * SEC); lv[k] = 20 * log10(rms(out + 2 * SEC, SEC)); } ok(fabs(lv[1] - lv[0]) < 6 && fabs(lv[2] - lv[0]) < 6, "octave fuzz on a chord: %.1f, %.1f, %.1f dB at gain 10, 50, 90", lv[0], lv[1], lv[2]);
+    for (uint32_t i = 0; i < LEN; i++) in[i] = 0.1f * sinf((float)(2 * M_PI * 220 * (i % 4800) / 48000.0));
+    /* vibrato, auto pan, detune, step filter */
+    reset(); effects_set(2, true, 7, 50, 50, 100); run(2 * SEC); { double lo = 1e9, hi = 0; int last = 0; for (uint32_t i = SEC; i < 2 * SEC; i++) if (out[2 * i - 2] < 0 && out[2 * i] >= 0) { if (last) { const double f1 = 48000.0 / (i - last); if (f1 < lo) lo = f1; if (f1 > hi) hi = f1; } last = (int)i; } ok(1200 * log2(hi / lo) > 40 && 1200 * log2(hi / lo) < 250, "vibrato: the pitch moves over %.0f cents", 1200 * log2(hi / lo)); }
+    reset(); effects_set(2, true, 8, 60, 100, 100); run(3 * SEC); { double cc = 0, a = 0, b = 0, ma = 0, mb = 0; static double l[200], r[200]; for (int k = 0; k < 200; k++) { l[k] = rms(out + 2 * (SEC + 480 * k), 2); l[k] = r[k] = 0; for (int i = 0; i < 480; i++) { l[k] += fabs(out[2 * (SEC + 480 * k + i)]); r[k] += fabs(out[2 * (SEC + 480 * k + i) + 1]); } ma += l[k] / 200; mb += r[k] / 200; } for (int k = 0; k < 200; k++) { cc += (l[k] - ma) * (r[k] - mb); a += (l[k] - ma) * (l[k] - ma); b += (r[k] - mb) * (r[k] - mb); } ok(cc / sqrt(a * b) < -0.95, "auto pan: left and right move against each other (%.2f)", cc / sqrt(a * b)); }
+    reset(); effects_set(2, true, 9, 50, 0, 100); run(6 * SEC); { double b[2] = { 0, 0 }, bf[2] = { 0, 0 }; for (int s = 0; s < 2; s++) for (double hz = 214; hz < 226; hz += 0.1) { const double v = lineof(out + s, SEC, 4 * SEC, hz); if (v > b[s]) { b[s] = v; bf[s] = hz; } } const double c1 = 1200 * log2(bf[0] / 220), c2 = 1200 * log2(bf[1] / 220); ok(c1 > 3 && c1 < 20 && c2 < -3 && c2 > -20, "detune: left %+.1f cents, right %+.1f cents", c1, c2); }
+    for (uint32_t i = 0; i < LEN; i++) in[i] = 0.1f * rnd(); reset(); effects_tempo(120); effects_set(2, true, 10, 50, 50, 100); run(3 * SEC); { double e[8]; for (int k = 0; k < 8; k++) e[k] = rms(out + 2 * (SEC + k * 12000 + 3000), 2 * 6000); double lo = 1e9, hi = 0; for (int k = 0; k < 8; k++) { lo = fmin(lo, e[k]); hi = fmax(hi, e[k]); } ok(hi > 2 * lo, "step filter: eighths sound different (%.1f dB apart)", 20 * log10(hi / lo)); }
+    /* delay: tape and dual */
+    hiss(0); in[24000] = 0.5f; for (int i = 1; i < 24; i++) in[24000 + i] = 0.5f; double at[2][2] = { { 0 } }; for (int k = 0; k < 2; k++) { reset(); effects_set(3, true, 4u + (unsigned)k, 400, 0, 100); run(2 * SEC); for (int s = 0; s < 2; s++) { float p = 0; for (uint32_t i = 24100; i < 2 * SEC; i++) if (fabsf(out[2 * i + s]) > p) { p = fabsf(out[2 * i + s]); at[k][s] = (i - 24012.0) / 48; } } }
+    ok(fabs(at[0][0] - 400) < 1.6 && fabs(at[0][1] - 400) < 1.6 && fabs(at[1][0] - 400) < 1 && fabs(at[1][1] - 300) < 1, "tape 400 ms: %.1f ms; dual: left %.1f ms, right %.1f ms", at[0][0], at[1][0], at[1][1]);
+    /* abyss and gated */
+    hiss(0); for (uint32_t i = 0; i < SEC; i++) in[i] = 0.2f * sinf((float)(2 * M_PI * 440 * (i % 4800) / 48000.0)); double r[2]; for (int k = 0; k < 2; k++) { reset(); effects_set(4, true, 4, 60, k ? 70 : 0, 100); run(4 * SEC); double e = 0; for (int f1 = 195; f1 < 245; f1++) { const double v = line(2 * SEC, 24000, f1); e += v * v; } r[k] = sqrt(e / 3) / line(2 * SEC, 24000, 440); }
+    ok(r[1] > 20 * r[0] && r[1] > 0.1, "abyss: an octave below the note rings in the tail (%+.0f dB), without it %+.0f dB", 20 * log10(r[1]), 20 * log10(r[0]));
+    hiss(0); string_(24000, 4800, 220, 0.5f, 0); reset(); effects_set(4, true, 5, 50, 50, 100); run(2 * SEC); const double g1 = rms(out + 2 * 33600, 2400), g2 = rms(out + 2 * 50400, 2400); ok(g1 > 30 * g2 && g1 > 0.002, "gated: the tail stands (%.4f) and is then cut off (%.6f)", g1, g2);
+}
+int main(void) { g_seed = 7; notes(); melody(); arpeggio(); others(); harmonies(); newer(); puts(fails ? "FAILED" : "synth: all ok"); return fails != 0; }

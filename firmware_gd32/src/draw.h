@@ -108,7 +108,7 @@ static void text_px(uint32_t x, uint32_t y, const char *s, uint16_t fg, uint16_t
         }
     }
 }
-static void line(uint32_t row, const char *s, uint16_t fg) { text_px(0, row * 16, s, fg, BLACK, 1, 40); }
+static void line(uint32_t row, const char *s, uint16_t fg) { text_px(4, 2 + row * 16, s, fg, BLACK, 1, 39); }
 
 /* Horizontal bar, v of max */
 static void bar(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t v, uint32_t max, uint16_t c) {

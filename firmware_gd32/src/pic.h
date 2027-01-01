@@ -40,21 +40,26 @@ static const int8_t pic_arp[11][9] = {
     {2, 0, 12}, {4, 0, 7, 12, 7}, {4, 0, 4, 7, 12}, {4, 0, 3, 7, 12}, {6, 0, 3, 7, 12, 7, 3}, {4, 0, 5, 7, 12},
     {8, 0, 4, 7, 11, 12, 11, 7, 4}, {8, 0, 3, 7, 10, 12, 10, 7, 3}, {8, 0, 3, 6, 9, 12, 9, 6, 3}, {8, 0, 3, 5, 7, 10, 12, 15, 12}, {8, 0, 12, 24, 12, 7, 19, 0, 24}};
 static const uint8_t pic_slice[11][2] = {{0x55, 0x55}, {0xAA, 0xAA}, {0xDD, 0xDD}, {0x49, 0x49}, {0x5B, 0x5B}, {0x6D, 0x6D}, {0x55, 0xAA}, {0x33, 0xCC}, {0x2D, 0xD2}, {0x17, 0xE8}, {0x9D, 0x6B}};
+static const uint8_t pic_stf[16] = {20, 75, 45, 95, 10, 60, 85, 35, 100, 25, 70, 50, 5, 90, 40, 65};       /* step filter: s_stf */
 enum { P_CURVE, P_AREA, P_BAND };                                    /* line; line with the area below; band around the middle */
-static uint32_t pic_kind(uint32_t e, uint32_t t) { return (e == 0 && (t == 0 || t == 2 || t == 3)) ? P_AREA : ((e == 0 && t == 10) || (e == 2 && t == 3)) ? P_BAND : P_CURVE; }
+static uint32_t pic_kind(uint32_t e, uint32_t t) { return (e == 0 && (t == 0 || t == 2 || t == 3 || t == 13 || t == 17)) ? P_AREA : ((e == 0 && t == 10) || (e == 2 && t == 3)) ? P_BAND : P_CURVE; }
 /* x = 0..1023 from left to right; curve -256..256, area and band 0..256 */
 static int32_t pic_fn(uint32_t e, uint32_t t, int32_t p0, int32_t p1, uint32_t x) {
     static const int8_t iv[11] = {-24, -12, -5, 5, 7, 12, 14, 16, 17, 19, 24};
     const int32_t X = (int32_t)x;
+    if (e == 1 && t == 3) { const int32_t s = isin(x * 2u), a = (s < 0 ? -s : s) * 2 - 230; return lim(a * (256 + p0 * 30) / 256, -215, 225); }
     if (e == 1) {
-        const int32_t s = isin(x * 3u) * (256 + p0 * (t == 0 ? 16 : t == 1 ? 34 : 50)) / 256, a = s < 0 ? -s : s;
-        return t == 0 ? s * 300 / (a + 110) * 4 / 5 : t == 1 ? lim(s, -215, 215) : lim(s, -120, 225);
+        const int32_t s = isin(x * 3u) * (256 + p0 * (t == 0 ? 16 : t == 1 ? 34 : t == 4 ? 90 : 50)) / 256, a = s < 0 ? -s : s;
+        return t == 0 ? s * 300 / (a + 110) * 4 / 5 : t == 1 ? lim(s, -215, 215) : t == 4 ? lim(s, -225, 225) + isin(x * 24u) / 14 : lim(s, -120, 225);
     }
     if (e == 2) {
         const uint32_t ph = x * (uint32_t)(100 + p0 * 7) / 100u; const int32_t s = isin(ph);
         if (t == 1) { const int32_t q = (int32_t)(ph & 1023u); return ((q < 512 ? q : 1023 - q) - 256) * p1 / 105; }
         if (t == 3) return 236 - p1 * (256 - s) * 23 / 5400;
         if (t == 5) return isin(x * 6u) * ((100 - p1) * 256 + p1 * isin(ph * 2u)) / 27500;
+        if (t == 7) return isin(x * 7u + (uint32_t)(isin(ph) * p1 / 110 + 1024)) * 210 / 256;
+        if (t == 8) return lim(s * 3 / 2, -256, 256) * p1 / 112;
+        if (t == 9) return (isin(x * 9u) + isin(x * 9u + x * (uint32_t)(p0 + 20) / 60u)) * 110 / 256;
         return s * p1 / 108;
     }
     switch (t) {
@@ -66,6 +71,13 @@ static int32_t pic_fn(uint32_t e, uint32_t t, int32_t p0, int32_t p1, uint32_t x
         case 6: { const uint32_t ph = (x * 2u) & 1023u, u = ph & 511u; const int32_t g = ph < 512u ? 1 : -1, r = (int32_t)(512u - u) * isin(u * 6u) / 512 * p1 / 250; return ((150 * g + g * r) * (p0 + 20) + isin(ph) * (100 - p0) * 3 / 5) / 120; }
         case 9: return (isin(x * 4u) * 100 + isin(x * 2u) * p0 + isin(x * 8u) * p1 * 7 / 10) / (108 + p0 + p1 * 7 / 10);
         case 10: { const int32_t u = lim(X * 256 / (50 + p0 * 9), 0, 256); return u * (512 - u) * 15 / 4096; }
+        case 13: { const int32_t u = lim(X * 256 / (40 + p1 * 7), 0, 256); return u * (512 - u) / 256 * (110 + p0 * 13 / 10) / 256; }
+        case 14: { const uint32_t ph = ((x * 3u) & 1023u) * (uint32_t)(128 + p0 * 3) >> 7; return (512 - (int32_t)(ph & 1023u)) * 220 / 512; }
+        case 16: return (isin(x * 2u) * 100 + isin(x * 4u) * p0 * 8 / 10 + isin(x * 6u) * p0 * 6 / 10 + isin(x * 12u) * p1 * (1024 - X) / 1400) / (104 + p0 * 11 / 10 + p1 / 2);
+        case 17: {                                                   /* the two strongest tones of the vowel at the end */
+            static const uint16_t vw[5][2] = {{448, 625}, {290, 805}, {145, 874}, {290, 496}, {168, 448}}; static const uint8_t to[11] = {0, 0, 1, 2, 2, 1, 2, 0, 3, 4, 4};
+            const int32_t d1 = X - vw[to[(p0 + 5) / 10]][0], d2 = X - vw[to[(p0 + 5) / 10]][1], a1 = 225 * 1800 / (1800 + d1 * d1 / 2), a2 = 185 * 1800 / (1800 + d2 * d2 / 2); return 14 + (a1 > a2 ? a1 : a2);
+        }
         default: { const uint32_t st = 8u + (uint32_t)p0; const int32_t q = 6 + p1, s = isin(x / st * st * 2u) * 230 / 256; return (s + (s < 0 ? -q : q) / 2) / q * q; }
     }
 }
@@ -88,6 +100,21 @@ static void pic(uint32_t e, uint32_t t, const uint16_t *p, uint32_t x, uint32_t 
         const int8_t *s = pic_arp[(p0 + 5) / 10]; const uint32_t n = (uint32_t)s[0]; int32_t top = 12;
         for (uint32_t i = 1; i <= n; i++) if (s[i] > top) top = s[i];
         for (uint32_t k = 0; k < w; k++) { const uint32_t i = k * n / w, gap = k + 1u == w || (k + 1u) * n / w != i || (k + 2u) * n / w != i; b[k] = (uint8_t)h; a[k] = (uint8_t)(gap ? H : H - H / 8 - 1 - (H - H / 8 - 2) * s[i + 1u] / top); }
+    } else if (e == 0 && (t == 12 || t == 15)) {                     /* harmony: note and voice side by side, four times */
+        static const int8_t iv[11] = {-12, -8, -7, -5, -3, 4, 5, 7, 9, 12, 4}, me[4] = {0, 4, 7, 5};
+        for (uint32_t k = 0; k < w; k++) {
+            const uint32_t i = k * 8u / w, gap = k + 1u == w || (k + 1u) * 8u / w != i || ((i & 1u) && (k + 3u) * 8u / w != i), q = (uint32_t)(p0 + 5) / 10u;
+            const int32_t n = me[i / 2u] + (i & 1u ? (q == 10u && (i & 2u) ? 7 : iv[q]) : 0); b[k] = (uint8_t)h; a[k] = (uint8_t)(gap ? H : H - lim((n + 15) * (H - 1) / 34, 1, H - 1));
+            if (!(i & 1u) && !gap) b[k] = (uint8_t)lim(a[k] + th, 0, H);                            /* what is played: only its top */
+        }
+    } else if (e == 2 && t == 10) {                                  /* step filter: sixteen steps */
+        for (uint32_t k = 0; k < w; k++) { const uint32_t i = k * 16u / w, gap = k + 1u == w || (k + 1u) * 16u / w != i; b[k] = (uint8_t)h; a[k] = (uint8_t)(gap ? H : H - 2 - (H - 3) * pic_stf[i] / 100); }
+    } else if (e == 3 && t == 5) {                                   /* dual: left above, right below at 3/4 of the time */
+        for (uint32_t k = 0; k < w; k++) {
+            const uint32_t wd = w > 100u ? 5u : 2u; int32_t v[2];
+            for (uint32_t s = 0; s < 2; s++) { const uint32_t dt = (uint32_t)lim((int32_t)w * p0 / (s ? 1333 : 1000), 3, 312), n = k / dt; int32_t hh = mid - 1; for (uint32_t i = 0; i < n && hh; i++) hh = hh * lim(p1, 6, 93) / 100; v[s] = k % dt < wd ? hh : 0; }
+            a[k] = (uint8_t)(mid - v[0]); b[k] = (uint8_t)(mid + v[1]);
+        }
     } else if (e == 3) {                                             /* delay: the note, then its echoes; one second wide */
         const uint32_t dt = lim((int32_t)w * p0 / 1000, 3, 312), wd = dt > 6u ? (w > 100u ? 5u : 3u) : 2u; uint32_t k0 = 0, n = 0; int32_t hh = H;
         for (uint32_t k = 0; k < w; k++) {
@@ -95,13 +122,15 @@ static void pic(uint32_t e, uint32_t t, const uint16_t *p, uint32_t x, uint32_t 
             const uint32_t q = k - k0;
             a[k] = b[k] = (uint8_t)h;
             if (t == 3 && n) a[k] = (uint8_t)(H - hh * (int32_t)q / (int32_t)dt);                   /* rising: played backwards */
-            else if (q < wd && hh) { if (t == 2 && n) { a[k] = (uint8_t)(n & 1u ? mid - hh / 2 : mid + 1); b[k] = (uint8_t)(n & 1u ? mid : mid + 1 + (hh - 1) / 2); } else a[k] = (uint8_t)(H - hh); }
+            else if (q < wd + (t == 4 ? lim((int32_t)n, 0, 4) : 0) && hh) { if (t == 2 && n) { a[k] = (uint8_t)(n & 1u ? mid - hh / 2 : mid + 1); b[k] = (uint8_t)(n & 1u ? mid : mid + 1 + (hh - 1) / 2); } else a[k] = (uint8_t)(H - hh); }
         }
     } else if (e == 4) {                                             /* reverb: the tail; one bar every third column */
         for (uint32_t k = 0; k < w; k++) {
-            const int32_t X = (int32_t)(k / 3u * 3u * 1024u / w), T = (t == 0 ? 50 : t == 2 ? 80 : 110) + p0 * (t == 0 ? 3 : 8), q = T * 256 / (T + X); const uint32_t z = k / 3u;
+            const int32_t X = (int32_t)(k / 3u * 3u * 1024u / w), T = (t == 0 ? 50 : t == 2 ? 80 : t == 4 ? 180 : 110) + p0 * (t == 0 ? 3 : 8), q = T * 256 / (T + X); const uint32_t z = k / 3u;
             int32_t v = q * q / 256 * q / 256 * (int32_t)(180u + ((z * 73u ^ z * 29u) & 63u)) / 256;
-            if ((t == 1 || t == 3) && X < 70) v = v * (X + 20) / 90;
+            if (t == 5) v = X > 102 + p0 * 9 ? 0 : 150 + (int32_t)((z * 73u ^ z * 29u) & 63u);
+            if ((t == 1 || t == 3 || t == 4) && X < 70) v = v * (X + 20) / 90;
+            if (t == 4 && z % 3u == 1u) v = v * (100 - p1 * 7 / 10) / 100;
             if (t == 3 && z % 4u == 2u) v += (int32_t)(40u + (z * 37u & 63u)) * p1 / 100;
             a[k] = (uint8_t)(k % 3u == 2u ? H : H - lim(v * H / 256, 1, H)); b[k] = (uint8_t)h;
         }

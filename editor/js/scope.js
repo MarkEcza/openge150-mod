@@ -1,6 +1,6 @@
 // Pictures of what a block does to the sound, drawn from its settings: on the pedals (small), as effect tiles, and as the large pad
 // that can be dragged. Only strings are made here, no access to the page or the device.
-import { FX_BLOCKS, WHAMMY, fxList, fxRange } from './effects.js';
+import { FX_BLOCKS, WHAMMY, fxIndex, fxList, fxRange } from './effects.js';
 
 export const W = 400, H = 150;
 const X0 = 14, X1 = 386, Y0 = 136, Y1 = 14, MID = 75;
@@ -11,6 +11,10 @@ const tenth = (v) => Math.floor((v + 5) / 10);
 /** Arpeggio notes in semitones and slicer steps (left, right; lowest bit first), as in firmware/src/effects.c. */
 export const ARP_NOTES = [[0, 12], [0, 7, 12, 7], [0, 4, 7, 12], [0, 3, 7, 12], [0, 3, 7, 12, 7, 3], [0, 5, 7, 12], [0, 4, 7, 11, 12, 11, 7, 4], [0, 3, 7, 10, 12, 10, 7, 3], [0, 3, 6, 9, 12, 9, 6, 3], [0, 3, 5, 7, 10, 12, 15, 12], [0, 12, 24, 12, 7, 19, 0, 24]];
 export const SLICE_STEPS = [[0x55, 0x55], [0xaa, 0xaa], [0xdd, 0xdd], [0x49, 0x49], [0x5b, 0x5b], [0x6d, 0x6d], [0x55, 0xaa], [0x33, 0xcc], [0x2d, 0xd2], [0x17, 0xe8], [0x9d, 0x6b]];
+/** Cutoff of the sixteen steps of the step filter, 0 .. 100; semitones of the harmony voices above the root of a major key; the two strongest tones of A E I O U in Hz; vowel pairs. */
+export const STEP_FILTER = [20, 75, 45, 95, 10, 60, 85, 35, 100, 25, 70, 50, 5, 90, 40, 65];
+const HARM = [[-12], [-8], [-7], [-5], [-3], [4], [5], [7], [9], [12], [4, 7]], VOWEL = [[700, 1150], [450, 1900], [300, 2300], [450, 800], [320, 700]];
+export const VOWEL_PAIRS = [[3, 0], [4, 0], [0, 1], [0, 2], [1, 2], [3, 1], [4, 2], [2, 0], [0, 3], [0, 4], [2, 4]];
 /** Steps per quarter note of the eleven speeds. */
 export const STEPS_PER_BEAT = [24, 32, 48, 64, 72, 96, 128, 144, 192, 288, 384].map((n) => n / 48);
 
@@ -39,7 +43,19 @@ const FX = [
   ([s, u]) => line(curve((x) => (0.5 * sin(TAU * 4 * x) + 0.62 * s * sin(TAU * 2 * x) + 0.42 * u * sin(TAU * 8 * x)) / (0.62 + 0.4 * s + 0.25 * u))) + line(curve((x) => 0.8 * s * sin(TAU * 2 * x)), 'sg'),
   ([a]) => tone((t) => 0.95 * (1 - Math.exp(-t / (0.02 + 0.45 * a)))),
   ([r, b]) => { const n = Math.round(70 - 58 * r), q = Math.max(1.5, 16 * (1 - b) ** 1.5); return line(curve((x) => 0.9 * sin(TAU * 1.5 * x)), 'sg') + line(curve((x) => Math.round(0.9 * q * sin((TAU * 1.5 * Math.floor(x * n)) / n)) / q, 420)); },
+  (p, st, v) => harmony(v[0]), ([f, a]) => area((t) => (0.3 + 0.62 * (0.4 + 0.6 * f)) * (1 - Math.exp(-t / (0.03 + 0.3 * a)))),
+  ([s, w]) => line(curve((x) => { const t = (x * 3) % 1; return 0.9 - 1.8 * ((t * (1 + 2.6 * s + 1.2 * w * (1 - x))) % 1); }, 420)),
+  (p, st, v) => harmony(v[0]),
+  ([d, k]) => line(curve((x) => (sin(TAU * 2 * x) + 0.8 * d * sin(TAU * 4 * x) + 0.6 * d * sin(TAU * 6 * x) + 0.9 * k * Math.exp(-5 * x) * sin(TAU * 12 * x)) / (1 + 1.1 * d + 0.5 * k), 320)),
+  (p, st, v) => { const [a, b] = VOWEL_PAIRS[tenth(v[0])].map((i) => VOWEL[i]), f = ([x, y]) => (t) => { const hz = 200 * 17.5 ** t, pk = (c) => 1 / (1 + (9 * Math.log2(hz / c)) ** 2 / 4); return 0.08 + 0.84 * Math.max(pk(x), 0.8 * pk(y)); }; return area(f(b), 160) + line(wave(f(a)), 'sg'); },
 ];
+const wave = (fn, n = 160) => { let d = ''; for (let i = 0; i <= n; i++) d += `${i ? 'L' : 'M'}${f1(at(i / n))} ${f1(up(fn(i / n)))}`; return d; };
+/** A short melody (thin) and the voices that go with it */
+function harmony(v) {
+  const y = (k) => f1(MID - 3.4 * (k - 3)), w = (X1 - X0) / 8; let o = '';
+  [0, 2, 4, 5, 7, 5, 4, 2].forEach((n, i) => { const x = f1(X0 + w * i + 4); o += line(`M${x} ${y(n)}h${f1(w - 8)}`, 'sg') + HARM[tenth(v)].map((k) => line(`M${x} ${y(n + k)}h${f1(w - 8)}`)).join(''); });
+  return o;
+}
 function wah(f, q) { return area((x) => { const d = (x - f) * 7; return (0.24 + 0.7 * q) / (1 + d * d * (1 + 5 * q)) + 0.1 * Math.exp(-3 * x); }); }
 function arp([pat, speed], bpm) {
   const s = ARP_NOTES[tenth(pat)], n = s.length, w = (X1 - X0) / n, sec = (n / STEPS_PER_BEAT[tenth(speed)]) * (60 / bpm), top = Math.max(...s);
@@ -47,6 +63,7 @@ function arp([pat, speed], bpm) {
 }
 const DRIVE = [
   ([g, t]) => clip(t, (y) => tanh(y * (1 + 7 * g))), ([g, t]) => clip(t, (y) => Math.max(-1, Math.min(1, y * (1.5 + 14 * g)))), ([g, t]) => clip(t, (y) => { const z = y * (2 + 24 * g); return z > 0 ? Math.min(1, z) : Math.max(-0.62, 0.7 * z); }),
+  ([g, t]) => clip(t, (y) => Math.max(-0.95, Math.min(1, (2 * Math.abs(y) - 0.9) * (1.5 + 9 * g)))), ([g, t]) => clip(t, (y) => Math.max(-1, Math.min(1, y * (6 + 40 * g)))),
 ];
 function clip(t, fn) { return line(curve((x) => 0.8 * sin(TAU * 2 * x)), 'sg') + line(curve((x) => { const a = sin(TAU * 2 * x), y = fn(a); return 0.92 * ((0.45 + 0.55 * t) * y + (0.55 - 0.55 * t) * (0.7 * y + 0.3 * a)); }, 240)); }
 const lfo = (r, d, ph) => curve((x) => 0.95 * d * sin(TAU * ((1 + 7 * r) * x + ph)));
@@ -56,21 +73,27 @@ const MOD = [
   ([r, d]) => line(curve((x) => 0.9 * d * sin(TAU * (1 + 7 * r) * x))) + line(curve((x) => 0.55 * d * sin(TAU * (0.8 + 5.8 * r) * x + 2)), 'sg'),
   ([f, d]) => { const m = (x) => 1 - d + d * sin(TAU * (2 + 9 * f) * x); return line(curve((x) => 0.92 * sin(TAU * 5 * x) * m(x), 420)) + line(curve((x) => 0.92 * m(x)), 'sg'); },
   (p, st, [speed, pat], bpm) => { const s = SLICE_STEPS[tenth(pat)], w = (X1 - X0) / 8, sec = (8 / STEPS_PER_BEAT[tenth(speed)]) * (60 / bpm); let o = ''; for (let i = 0; i < 8; i++) for (const c of [0, 1]) { const on = (s[c] >> i) & 1; o += on ? step(i, 8, sec, X0 + w * i + 3, 18 + 60 * c, w - 6, 52) : `<rect class="se" x="${f1(X0 + w * i + 3)}" y="${66 + 60 * c}" width="${f1(w - 6)}" height="4" rx="2"/>`; } return o; },
+  ([r, d]) => line(curve((x) => 0.85 * sin(TAU * (8 * x + 0.9 * d * sin(TAU * (1 + 3 * r) * x))), 420)),
+  ([r, d]) => `<text class="tx" x="${X0}" y="24">L</text><text class="tx" x="${X0}" y="140">R</text>` + line(curve((x) => 0.9 * d * Math.max(-1, Math.min(1, 1.5 * sin(TAU * (1 + 7 * r) * x))), 300)),
+  ([r, d]) => line(curve((x) => 0.8 * sin(TAU * 4 * (x - 0.04 * d)) * 1), 'sg') + line(curve((x) => 0.9 * sin(TAU * (4 + 0.3 + 1.2 * r) * x))),
+  (p, st, [speed], bpm) => { const w = (X1 - X0) / 16, sec = (16 / STEPS_PER_BEAT[tenth(speed)]) * (60 / bpm); return STEP_FILTER.map((v, i) => { const h = 12 + 1.06 * v; return step(i, 16, sec, X0 + w * i + 2, Y0 - h, w - 4, h); }).join(''); },
 ];
-const DELAY = [0, 1, 2, 3].map((type) => ([t, f], st, [ms]) => {
+const DELAY = [0, 1, 2, 3, 4, 5].map((type) => ([t, f], st, [ms]) => {
+  if (type === 5) { const side = (dt, h0, y, s) => { let o = ''; for (let k = 1, x = dt, h = h0; x <= 1.001 && h > 0.03 && k < 50; k++, x += dt, h *= Math.min(0.93, Math.max(0.04, f))) o += `<path class="sb${s < 0 ? '' : ' alt'}" style="stroke-width:8" d="M${f1(at(x))} ${y}v${f1(s * 56 * h)}"/>`; return o; }, d = Math.max(0.02, ms / 1000), h = Math.max(0.08, f); return `<path class="sb" d="M${X0} ${Y0}V${Y1}"/>` + side(d, h, 72, -1) + side(0.75 * d, h, 78, 1); }
   let o = `<path class="sb" d="M${X0} ${Y0}V${Y1}"/>`; const dt = Math.max(0.02, ms / 1000);
   for (let k = 1, x = dt, h = Math.max(0.04, f); x <= 1.001 && h > 0.015 && k < 40; k++, x += dt, h *= Math.min(0.93, Math.max(0.04, f))) {
     if (type === 3) { const w = Math.min(dt * 0.9, 0.3); o += `<path class="sf" d="M${f1(at(x - w))} ${Y0}L${f1(at(x))} ${f1(up(h))}V${Y0}Z"/><path class="sl" d="M${f1(at(x - w))} ${Y0}L${f1(at(x))} ${f1(up(h))}V${Y0}"/>`; }
-    else o += `<path class="sb${type === 2 && k % 2 ? ' alt' : ''}" style="stroke-width:${type === 1 ? f1(8 + 2 * Math.min(k, 6)) : 8};opacity:${f1(type === 1 ? Math.max(0.3, 1 - 0.13 * k) : 1)}" d="M${f1(at(x))} ${Y0}V${f1(up(h))}"/>`;
+    else o += `<path class="sb${type === 2 && k % 2 ? ' alt' : ''}" style="stroke-width:${type === 1 || type === 4 ? f1(8 + 2 * Math.min(k, 6)) : 8};opacity:${f1(type === 1 || type === 4 ? Math.max(0.3, 1 - 0.13 * k) : 1)}" d="M${f1(at(x))} ${Y0}${type === 4 ? `Q${f1(at(x) + (k % 2 ? 9 : -9))} ${f1((Y0 + up(h)) / 2)} ${f1(at(x))} ${f1(up(h))}` : `V${f1(up(h))}`}"/>`;
   }
   return o;
 });
-const REVERB = [0, 1, 2, 3].map((type) => ([d, t]) => {
-  const n = 62, tau = [0.05, 0.1, 0.08, 0.13][type] + [0.16, 0.5, 0.34, 0.6][type] * d; let o = '';
+const REVERB = [0, 1, 2, 3, 4, 5].map((type) => ([d, t]) => {
+  const n = 62, tau = [0.05, 0.1, 0.08, 0.13, 0.16, 9][type] + [0.16, 0.5, 0.34, 0.6, 0.7, 0][type] * d; let o = '';
   for (let i = 0; i < n; i++) {
-    const x = i / n, r = Math.abs(sin(i * 12.9898 + type) * 43758.5453) % 1, build = type === 1 || type === 3 ? 1 - Math.exp(-x / 0.05) : 1;
+    const x = i / n, r = Math.abs(sin(i * 12.9898 + type) * 43758.5453) % 1, build = type === 5 ? (x > 0.1 + 0.85 * d ? 0 : 0.8) : type === 1 || type === 3 || type === 4 ? 1 - Math.exp(-x / 0.05) : 1;
     const h = 0.94 * Math.exp(-x / tau) * build * (0.55 + 0.45 * r); if (h < 0.012) continue;
     o += `<path class="sh" style="opacity:${f1(0.35 + 0.65 * (type === 3 ? 0.6 : t))}" d="M${f1(at(x))} ${Y0}V${f1(up(h))}"/>`;
+    if (type === 4 && i % 6 === 3) o += `<circle class="sd" cx="${f1(at(x))}" cy="${f1(up(Math.max(0.05, h * (0.7 - 0.5 * t * r))))}" r="${f1(2 + 5 * t)}"/>`;
     if (type === 3 && i % 6 === 3) o += `<circle class="sd" cx="${f1(at(x))}" cy="${f1(up(Math.min(0.96, h + 0.1 + 0.55 * t * r)))}" r="${f1(1.5 + 3 * t)}"/>`;
   }
   return o;
@@ -92,7 +115,7 @@ const handle = (x, y) => `<path class="cross" d="M${f1(at(x))} 4V146M4 ${f1(up(y
 export const padValue = (b, j, f) => { const [lo, hi] = fxRange(b, 2 + j); return Math.round(lo + (hi - lo) * Math.max(0, Math.min(1, f))); };
 export const padPos = (px, py) => [(px * W - X0) / (X1 - X0), (Y0 - py * H) / (Y0 - Y1)];
 /** Typical settings for the small pictures on the effect tiles */
-export const tileOf = (b, type) => ({ type, p: [[[60, 40, 50], [70, 70, 50], [60, 60, 50], [55, 60, 50], [50, 50, 50], [70, 0, 50], [45, 70, 50], [40, 50, 50], [70, 80, 50], [70, 45, 50], [50, 50, 50], [70, 70, 50]][type], [[45, 60, 50], [70, 70, 50], [80, 60, 50]][type], [[20, 70, 50], [25, 80, 50], [15, 80, 50], [35, 85, 50], [30, 80, 50], [40, 90, 50], [50, 30, 50]][type], [250, 70, 50], [[25, 60, 50], [75, 70, 50], [55, 80, 50], [80, 70, 50]][type]][b] ?? FX_BLOCKS[b].def });
+export const tileOf = (b, type) => ({ type, p: [[[60, 40, 50], [70, 70, 50], [60, 60, 50], [55, 60, 50], [50, 50, 50], [70, 0, 50], [45, 70, 50], [40, 50, 50], [70, 80, 50], [70, 45, 50], [50, 50, 50], [70, 70, 50], [50, 0, 50], [60, 50, 50], [60, 60, 50], [70, 0, 50], [70, 50, 50], [30, 60, 50]][type], [[45, 60, 50], [70, 70, 50], [80, 60, 50], [70, 70, 50], [80, 60, 50]][type], [[20, 70, 50], [25, 80, 50], [15, 80, 50], [35, 85, 50], [30, 80, 50], [40, 90, 50], [50, 30, 50], [30, 60, 50], [25, 90, 50], [40, 40, 50], [50, 60, 50]][type], [250, 70, 50], [[25, 60, 50], [75, 70, 50], [55, 80, 50], [80, 70, 50], [80, 60, 50], [50, 60, 50]][type]][b] ?? FX_BLOCKS[b].def });
 
 // ---------- EQ: the filters of firmware/src/chain.c ----------
 export const EQ_BANDS = [{ id: 'a1', f: 120, label: 'Bass' }, { id: 'a2', f: 800, label: 'Mid' }, { id: 'a3', f: 3200, label: 'Treb' }, { id: 'a4', f: 6500, label: 'Presence' }];

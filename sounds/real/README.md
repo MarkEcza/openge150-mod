@@ -32,6 +32,18 @@ Models of real gear, made from other people's captures and measurements. Load th
 Gear is named only to say what was captured. The owners of these names have nothing to do with this project. Descriptions of the gear come from the
 file names of the originals.
 
+## Presets
+
+| File | Presets | Needs |
+|---|---|---|
+| `presets-harmony-amps.json` | 24 with amp and cab: harmonies, octaves, organ, pads, talk box, tape and dual echoes | UI v0.30, DSP v0.15 |
+| `presets-harmony-synths.json` | 32 without amp: harmonies, octaves, pads, sync and duo synths, organs, talk box, step filters | UI v0.30, DSP v0.15 |
+| `presets-synth-bank.json` | 32 without amp: synths, arpeggios, textures | UI v0.26, DSP v0.11 |
+| `presets-all.json` | 20 amps and 12 effects | UI v0.25, DSP v0.5 |
+| `presets-effects-only.json` | 18 effects | UI v0.25, DSP v0.5 |
+
+Harmonies are set to one key, often named in the preset. Set **Key** to the key you play in.
+
 ## Changes and licences
 
 - **Amps: GPL-3.0** (`amps/COPYING`), not MIT like the rest of the repository. Originals: https://github.com/pelennor2170/NAM_models, commit
@@ -48,4 +60,5 @@ file names of the originals.
     python real_cabs.py <early-access.zip> real/cabs
     python make_presets.py real --real
     python demos.py real <output folder> --set-loudness
+    python render.py real --bank=presets-harmony-amps.json --set      # levels; the same for presets-harmony-synths.json, then make_presets.py again
     node check_sounds.mjs real

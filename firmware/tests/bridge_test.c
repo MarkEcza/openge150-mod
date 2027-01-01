@@ -16,6 +16,7 @@ void *mock_reg(uint32_t a)
 /* stubs that write down what was called */
 static struct { bool on; unsigned t, p[3]; } eff[5]; static int neff;
 void effects_set(int b, bool on, unsigned t, unsigned p0, unsigned p1, unsigned p2) { eff[b].on = on; eff[b].t = t; eff[b].p[0] = p0; eff[b].p[1] = p1; eff[b].p[2] = p2; neff++; }
+static unsigned hs_s; static int hs_t; void hiss_config(unsigned s, int t) { hs_s = s; hs_t = t; }
 static unsigned tempo; void effects_tempo(unsigned b) { tempo = b; }
 static float ped; void effects_pedal(float p) { ped = p; }
 static unsigned la[16], nla, ll; static looper_status_t ls;
@@ -41,6 +42,7 @@ int main(void)
     /* a GD32 with UI v0.24 replays F0 81 = 7, F9 81 = 1: nothing may switch on */
     fr(0xFB, 0x86, 0); fr(0xF0, 0x81, 7); fr(0xF9, 0x81, 1);
     ok(!eff[0].on && !eff[4].on, "old UI firmware: its start sequence switches no effect on");
+    fr(0xFB, 0x90, 80); ok(hs_s == 80 && hs_t == 0, "hiss filter strength"); fr(0xFB, 0x91, 0); ok(hs_s == 80 && hs_t == -9, "its threshold"); fr(0xFB, 0x91, 18); fr(0xFB, 0x90, 0); ok(hs_s == 0 && hs_t == 9, "both from end to end");
     fr(0xFB, 0x8F, 65); ok(eff[0].on && eff[0].t == 6 && ll == 65, "looper level (only sent by v0.25+) opens the effects and takes over what was sent before");
     good = 1; static const uint8_t bl[5] = { 0xF0, 0xF1, 0xF7, 0xF8, 0xF9 };
     for (int b = 0; b < 5; b++) { fr(bl[b], 0x82, b == 3 ? 1000 : 11); fr(bl[b], 0x83, 22); fr(bl[b], 0x84, 33); fr(bl[b], 0x81, 2); good &= eff[b].on && eff[b].t == 1 && eff[b].p[0] == (b == 3 ? 1000u : 11u) && eff[b].p[1] == 22 && eff[b].p[2] == 33; fr(bl[b], 0x81, 0); good &= !eff[b].on && eff[b].t == 1; }

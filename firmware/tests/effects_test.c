@@ -7,9 +7,11 @@
 #define LEN (8u * SEC)
 static float g_in[LEN], out[2 * LEN * 4];
 static const char *bn[5] = { "fx", "drive", "mod", "delay", "reverb" };
-static const char *tn[5][12] = { { "compressor", "boost", "autowah", "footwah", "whammy", "synthlead", "synthbass", "arpeggio", "pitcharp", "octaver", "swell", "bitcrush" }, { "overdrive", "distortion", "fuzz" }, { "chorus", "flanger", "phaser", "tremolo", "rotary", "ringmod", "slicer" }, { "digital", "analog", "pingpong", "reverse" }, { "room", "hall", "plate", "shimmer" } };
+static const char *tn[5][18] = { { "compressor", "boost", "autowah", "footwah", "whammy", "synthlead", "synthbass", "arpeggio", "pitcharp", "octaver", "swell", "bitcrush", "harmony", "pad", "synclead", "duo", "organ", "talkbox" }, { "overdrive", "distortion", "fuzz", "octafuzz", "metal" }, { "chorus", "flanger", "phaser", "tremolo", "rotary", "ringmod", "slicer", "vibrato", "autopan", "detune", "stepfilter" }, { "digital", "analog", "pingpong", "reverse", "tape", "dual" }, { "room", "hall", "plate", "shimmer", "abyss", "gated" } };
 static const unsigned def[5][3] = { { 50, 50, 50 }, { 40, 50, 50 }, { 30, 50, 50 }, { 400, 30, 30 }, { 40, 50, 25 } };
-static int ntypes(int b) { static const int n[5] = { 12, 3, 7, 4, 4 }; return n[b]; }
+static int part_b = -1, part_lo = 0, part_hi = 99;              /* the long tests: only this block and these types (several programs at once) */
+static bool skip(int b, int t) { return (part_b >= 0 && b != part_b) || t < part_lo || t > part_hi; }
+static int ntypes(int b) { static const int n[5] = { 18, 5, 11, 6, 6 }; return n[b]; }
 
 static void block(const float *in, float *o)                    /* 32 mono in, 32 stereo out */
 {
@@ -30,6 +32,7 @@ static void renders(void)
     static float st[2 * LEN]; for (uint32_t i = 0; i < LEN; i++) st[2 * i] = st[2 * i + 1] = g_in[i];
     wav2("effects_00_dry", st, LEN);
     for (int b = 0; b < 5; b++) for (int t = 0; t < ntypes(b); t++) {
+        if (skip(b, t)) continue;
         reset(); effects_set(b, true, (unsigned)t, def[b][0], def[b][1], def[b][2]);
         run(g_in, out, LEN);
         const double d = 20 * log10(rms(out, 2 * LEN) / r0);
@@ -47,6 +50,7 @@ static void corners(void)
 {
     static float loud[2 * SEC]; g_seed = 3; for (uint32_t i = 0; i < 2 * SEC; i++) loud[i] = rnd() * 4.0f + 0.5f * sinf(i * 0.02f);
     for (int b = 0; b < 5; b++) for (int t = 0; t < ntypes(b); t++) {
+        if (skip(b, t)) continue;
         float worst = 0, tail = 0; int fin = 1, sub = 0;
         for (int c = 0; c < 8; c++) {
             reset();
@@ -73,8 +77,11 @@ static void change(const char *what, int b, bool on0, unsigned t0, const unsigne
     effects_set(b, on1, t1, q[0], q[1], q[2]);
     run(sine + 2 * SEC, out + 4 * SEC, 4 * SEC);
     const float level = pk(out + 4 * SEC - 960, 4 * 4800), at = kink(out, 2 * SEC - 2, 2 * SEC + 9600), after = kink(out, 5 * SEC, 6 * SEC), ref0 = before > after ? before : after; float ref = ref0;
-    if (b == 0 && ((t0 >= 5 && t0 <= 8) || (t1 >= 5 && t1 <= 8))) {                       /* a synth attack is brighter than the held note: compare with attacks without any change */
+    if (b == 0 && ((t0 >= 5 && t0 <= 8) || (t1 >= 5 && t1 <= 8) || (t0 >= 12 && t0 <= 16) || (t1 >= 12 && t1 <= 16))) {                       /* a synth attack is brighter than the held note: compare with attacks without any change */
         for (int k = 0; k < 2; k++) { const unsigned *s = k ? q : p; reset(); effects_set(b, true, k ? t1 : t0, s[0], s[1], s[2]); run(sine, out, SEC); const float z = kink(out, 0, SEC); if (z > ref) ref = z; }
+    }
+    if (b == 1 && t0 == 3) for (unsigned g = 10; g < 100; g += 20) {                       /* folded halves have corners, sharpest at a middle gain */
+        reset(); effects_set(b, true, 3, g, p[1], p[2]); run(sine, out, SEC); const float z = kink(out, SEC / 2, SEC); if (z > ref) ref = z;
     }
     if (at > ref * lim + 0.004f * level)        /* finds a jump of 0.4 % of the signal */
         ok(0, "%s %s: %s: kink %.5f, before %.5f, after %.5f", bn[b], tn[b][t0], what, at, before, after);
@@ -83,6 +90,7 @@ static void clicks(void)
 {
     const int f0 = fails;
     for (int b = 0; b < 5; b++) for (unsigned t = 0; t < (unsigned)ntypes(b); t++) {
+        if (skip(b, (int)t)) continue;
         const unsigned *d = def[b];
         change("on", b, false, t, d, true, t, d, 1.3f);
         change("off", b, true, t, d, false, t, d, 1.3f);
@@ -228,9 +236,8 @@ static void junk_memory(void)
     static const float junk[4] = { 1e6f, 1e25f, -3e38f, NAN }; static float x[SEC / 2 / 32 * 32], a[2 * (SEC / 2 / 32 * 32)], b[2 * (SEC / 2 / 32 * 32)];
     const uint32_t n = SEC / 2 / 32 * 32; unsigned bad = 0, cases = 0; float worst = 0;
     memcpy(x, g_in, sizeof x);
-    for (int blk = 0; blk < 5; blk++) for (unsigned type = 0; type < 5; type++) for (unsigned p0 = 0; p0 <= 100; p0 += type == 4 ? 10 : 50) for (int toe = 0; toe < 2; toe++) {
-        if ((blk == 1 || blk == 3 || blk == 4) && type > 2) continue;
-        if (blk == 2 && type > 3) continue;
+    for (int blk = 0; blk < 5; blk++) for (unsigned type = 0; type < (unsigned)ntypes(blk); type++) for (unsigned p0 = 0; p0 <= 100; p0 += type == 4 ? 10 : 50) for (int toe = 0; toe < 2; toe++) {
+        if (skip(blk, (int)type)) continue;
         for (int j = -1; j < 4; j++) {
             for (int i = 0; i < WB; i++) s_wb[i] = j < 0 ? 0.0f : junk[j] * (j < 3 && (i & 1) ? -0.7f : 1.0f);
             for (int i = 0; i < DL; i++) s_dl_l[i] = j < 0 ? 0 : (short)(i & 1 ? 32767 : -32768);
@@ -266,9 +273,11 @@ static void chain_identity(void)
 }
 int main(int argc, char **argv)
 {
-    g_dir = argc > 1 ? argv[1] : 0;
+    g_dir = argc > 1 && argv[1][0] ? argv[1] : 0;
     guitar(g_in, LEN);
     for (uint32_t i = 0; i < LEN; i++) sine[i] = 0.2f * sinf((float)(2 * M_PI * 220.0 / 48000.0 * (i % 4800)));
-    junk_memory(); pedal_fx(); renders(); clicks(); details(); corners(); random_control(); chain_identity();
+    if (argc > 3) { part_b = atoi(argv[2]); part_lo = atoi(argv[3]); part_hi = atoi(argv[4]); }
+    if (part_b < 0 || argc <= 3) { pedal_fx(); details(); random_control(); chain_identity(); }
+    if (part_b >= 0 || argc <= 3) { junk_memory(); renders(); clicks(); corners(); }
     puts(fails ? "FAILED" : "effects: all ok"); return fails != 0;
 }

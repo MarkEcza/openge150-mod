@@ -18,12 +18,14 @@ please report problems with it here, not there.
 
 | | |
 |---|---|
-| **Effects** | Five blocks per preset with 30 types: FX, Drive, Mod, Delay and Reverb. Includes foot wah and whammy on the expression pedal, synth lead and bass, arpeggios, octaver, slicer, reverse and shimmer. |
+| **Effects** | Five blocks per preset with 46 types: FX, Drive, Mod, Delay and Reverb. Includes foot wah and whammy on the expression pedal, a harmonizer that stays in your key, octaver and octave fuzz, synth lead, bass, pad and duo, organ, talk box, arpeggios, step filter, slicer, reverse and shimmer. |
+| **Learn guitar** | On the pedal itself: 625 chord shapes, 16 scales with practice, the chords of a key, a jam mode with drums and a game to find notes. The pedal listens and shows what you play on the neck. |
+| **Presets** | 126 sounds in the editor's library, with captured amps, real cabs or effects only. |
 | **Drums** | Built-in patterns, 40 to 240 BPM, tap tempo. Arpeggio and slicer follow the tempo. |
 | **Looper** | Up to 80 seconds with overdub and undo. |
 | **Pedal screen** | New main screen with a picture of each effect, large preset view, effect, drum and looper screens, and a tuner with a guitarist who reacts to your tuning. |
 | **Editor** | Whole signal chain on one page, every knob live, undo, compare with the stored sound, a library of sounds to try without storing, presets swapped by dragging. |
-| **Hiss** | The input converter no longer starts up noisy (-111 instead of -55 dBFS, see [firmware notes](firmware/README.md)), plus filters for steady noise from the input. |
+| **Hiss** | The input converter no longer starts up noisy (-111 instead of -55 dBFS, see [firmware notes](firmware/README.md)), plus an adjustable filter for steady noise from the input. |
 | **Crash guard** | If the sound chip ever stops, it restarts itself after a few seconds instead of staying silent. |
 | **USB recording** | The micro-USB socket as a sound card for recording, 48 kHz, 24 bit. **Only tested against a simulated computer so far.** |
 
@@ -38,10 +40,12 @@ From the original: NAM A2-Lite amp models, noise gate, EQ, stereo cab IRs, 32 pr
 | ![Main screen](editor/img/main.png) | ![After touching a knob](editor/img/edit.png) | ![Large preset view](editor/img/big.png) |
 | ![An effect](editor/img/effect.png) | ![Drums](editor/img/drums.png) | ![Looper](editor/img/looper.png) |
 | ![Tuner](editor/img/tuner.png) | ![Name editor](editor/img/name.png) | ![Settings](editor/img/settings.png) |
+| ![Chords](editor/img/chord.png) | ![Scale practice](editor/img/practice.png) | ![Jam](editor/img/jam.png) |
+| ![Find the note](editor/img/find.png) | ![Harmony](editor/img/harmony.png) | ![Learn guitar](editor/img/learn.png) |
 
 **The editor** (demo mode)
 
-![Arpeggio, with the sound library on the left](docs/img/editor-effects.png)
+![Harmony, with the sound library on the left](docs/img/editor-effects.png)
 ![Drums](docs/img/editor-drums.png)
 ![Installer](docs/img/editor-install.png)
 
@@ -123,7 +127,7 @@ node editor/test/ui_smoke.mjs                    # editor; each file in editor/t
 
 ## Known limits
 - USB ids 1209:0001 (MIDI, from the original) and 1209:0002 (recording) are shared test ids of pid.codes, for development only. A product or a wider release needs its own.
-- USB recording is untested on real hardware. Synths and arpeggios follow one note at a time.
+- USB recording is untested on real hardware. Synths, harmonies, arpeggios and the learning screens follow one note at a time.
 
 ## Credits and licence
 - **[OpenGE150](https://github.com/dtnprt/OpenGE150)** by dtnprt and contributors: the project this is built on. MIT.

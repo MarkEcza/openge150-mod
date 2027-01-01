@@ -11,7 +11,9 @@
 #pragma once
 
 /* ---- state ---- */
-enum { SCR_MAIN, SCR_FX, SCR_DRUM, SCR_LOOP };
+enum { SCR_MAIN, SCR_FX, SCR_DRUM, SCR_LOOP, SCR_LEARN };
+/* Nothing is drawn in the outermost PAD pixels of the display: its frame hides part of them. tests/ui_checks.c checks it on every picture. */
+#define PAD 2
 #include "pic.h"
 
 static uint32_t scr;                               /* effects, drums and looper screen */
@@ -39,6 +41,9 @@ static uint16_t msg_col;
 static void draw_all(void);
 static void draw_status(void);
 static void scr_draw(void);
+static void ln_draw(void);
+static void ln_leave(void);
+static const char *ln_hint(void);
 static int presets_commit(void);
 static void preset_save_current(void);
 static void mark_dirty(void);
@@ -55,36 +60,56 @@ static uint32_t sel_knob_par(void) { return knob_par[sel_par - 2]; }   /* only f
 /* ---- effect blocks: names ---- */
 static const char *const fx_lbl[N_FX] = {"FX", "DRIVE", "MOD", "DELAY", "REVERB"};
 static const uint16_t fx_col[N_FX] = {C_FX, C_DRIVE, C_MOD, C_DELAY, C_REV};
-static const char *const fx_type[N_FX][12] = {
-    {"Compressor", "Boost", "Auto Wah", "Foot Wah", "Whammy", "Synth Lead", "Synth Bass", "Arpeggio", "Pitch Arp", "Octaver", "Swell", "Bit Crush"},
-    {"Overdrive", "Distortion", "Fuzz"}, {"Chorus", "Flanger", "Phaser", "Tremolo", "Rotary", "Ring Mod", "Slicer"},
-    {"Digital", "Analog", "Ping Pong", "Reverse"}, {"Room", "Hall", "Plate", "Shimmer"}};
-/* values with names: 0, 10 .. 100, the same as in the DSP (effects.c) and in the editor (effects.js) */
+static const char *const fx_type[N_FX][18] = {
+    {"Compressor", "Boost", "Auto Wah", "Foot Wah", "Whammy", "Synth Lead", "Synth Bass", "Arpeggio", "Pitch Arp", "Octaver", "Swell", "Bit Crush",
+        "Harmony", "Synth Pad", "Sync Lead", "Duo Synth", "Organ", "Talk Box"},
+    {"Overdrive", "Distortion", "Fuzz", "Octave Fuzz", "Metal"},
+    {"Chorus", "Flanger", "Phaser", "Tremolo", "Rotary", "Ring Mod", "Slicer", "Vibrato", "Auto Pan", "Detune", "Step Filter"},
+    {"Digital", "Analog", "Ping Pong", "Reverse", "Tape", "Dual"}, {"Room", "Hall", "Plate", "Shimmer", "Abyss", "Gated"}};
+/* values with names, spread evenly over 0 .. 100 (eleven: 0, 10 .. 100), the same as in the DSP (effects.c) and in the editor (effects.js) */
 static const char *const fx_arp[11] = {"Octaves", "Fifths", "Major", "Minor", "MinRoll", "Sus4", "Major7", "Minor7", "Dimin.", "Penta", "Arcade"};
 static const char *const fx_speed[11] = {"1/2", "1/4.", "1/4", "1/8.", "1/4T", "1/8", "1/16.", "1/8T", "1/16", "1/16T", "1/32"};
 static const char *const fx_slice[11] = {"Pulse", "Offbeat", "Gallop", "3-3-2", "Samba", "Bossa", "L-R", "LL-RR", "Weave", "Answer", "Chaos"};
+static const char *const fx_harm[11] = {"Oct -", "6th -", "5th -", "4th -", "3rd -", "3rd +", "4th +", "5th +", "6th +", "Oct +", "3rd+5th"};
+static const char *const fx_key[24] = {"C", "Cm", "C#", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em", "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "G#m", "A", "Am", "Bb", "Bbm", "B", "Bm"};
+static const char *const fx_vowel[11] = {"O-A", "U-A", "A-E", "A-I", "E-I", "O-E", "U-I", "I-A", "A-O", "A-U", "I-U"};
 static const char *fx_par(uint32_t e, uint32_t j) {
-    static const char *const fxp[12][2] = {{"Sustain", "Attack"}, {"Drive", "Tone"}, {"Sens", "Reso"}, {"Range", "Reso"}, {"Interval", "Tone"},
-        {"Filter", "Glide"}, {"Filter", "Reso"}, {"Pattern", "Speed"}, {"Pattern", "Speed"}, {"Sub", "Up"}, {"Attack", "Sens"}, {"Rate", "Bits"}};
+    static const char *const fxp[18][2] = {{"Sustain", "Attack"}, {"Drive", "Tone"}, {"Sens", "Reso"}, {"Range", "Reso"}, {"Interval", "Tone"},
+        {"Filter", "Glide"}, {"Filter", "Reso"}, {"Pattern", "Speed"}, {"Pattern", "Speed"}, {"Sub", "Up"}, {"Attack", "Sens"}, {"Rate", "Bits"},
+        {"Interval", "Key"}, {"Filter", "Attack"}, {"Tone", "Sweep"}, {"Interval", "Key"}, {"Drawbars", "Percuss"}, {"Vowels", "Sens"}};
     static const char *const l[N_FX][3] = {{0, 0, "Level"}, {"Gain", "Tone", "Level"}, {"Rate", "Depth", "Mix"}, {"Time ms", "Feedb.", "Mix"}, {"Decay", "Tone", "Mix"}};
+    if (e == 0 && blk[B_FX].type == 12 && j == 2) return "Mix";
     if (e == 2 && blk[B_MOD].type == 6 && j < 2) return j ? "Pattern" : "Speed";
+    if (e == 2 && blk[B_MOD].type == 9 && j < 2) return j ? "Delay" : "Detune";
+    if (e == 2 && blk[B_MOD].type == 10 && j < 2) return j ? "Reso" : "Speed";
     if (e == 2 && blk[B_MOD].type == 5 && !j) return "Freq";
     if (e == 4 && blk[B_REV].type == 3 && j == 1) return "Shimmer";
+    if (e == 4 && blk[B_REV].type == 4 && j == 1) return "Depth";
+    if (e == 4 && blk[B_REV].type == 5 && j == 0) return "Length";
     return (e == 0 && j < 2) ? fxp[blk[B_FX].type][j] : l[e][j];
 }
 #define FX_WHAMMY 4u
-static const char *const *fx_list(uint32_t e, uint32_t j) {         /* names of the values, or 0 */
+static const char *const *fx_list(uint32_t e, uint32_t j, uint32_t *n) {       /* names of the n values, or 0 */
     const uint32_t t = blk[fx_blk[e]].type;
+    *n = 11;
     if (e == 0 && (t == 7 || t == 8) && j < 2) return j ? fx_speed : fx_arp;
+    if (e == 0 && (t == 12 || t == 15) && j < 2) { if (j) *n = 24; return j ? fx_key : fx_harm; }
+    if (e == 0 && t == 17 && !j) return fx_vowel;
     if (e == 2 && t == 6 && j < 2) return j ? fx_slice : fx_speed;
+    if (e == 2 && t == 10 && !j) return fx_speed;
     return 0;
 }
-static uint32_t fx_stepped(uint32_t e, uint32_t j) { return (e == 0 && j == 0 && blk[B_FX].type == FX_WHAMMY) || fx_list(e, j); }
+static uint32_t fx_stepped(uint32_t e, uint32_t j) {                /* number of steps, 0 = a plain number */
+    uint32_t n;
+    return (e == 0 && j == 0 && blk[B_FX].type == FX_WHAMMY) || fx_list(e, j, &n) ? (fx_list(e, j, &n), n) : 0;
+}
+static uint32_t fx_idx(uint32_t v, uint32_t n) { return (v * (n - 1u) + 50u) / 100u; }
+static uint32_t fx_at(uint32_t i, uint32_t n) { return (i * 100u + (n - 1u) / 2u) / (n - 1u); }       /* value in the middle of step i */
 static char *fx_val(char *o, uint32_t e, uint32_t j) {              /* value as text; whammy: interval at the toe in semitones, as in the DSP (effects.c, s_wh_iv) */
     static const int8_t iv[11] = {-24, -12, -5, 5, 7, 12, 14, 16, 17, 19, 24};
     const uint32_t v = blk[fx_blk[e]].p[j];
-    const char *const *l = fx_list(e, j);
-    if (l) return ap(o, l[(v + 5u) / 10u]);
+    uint32_t n; const char *const *l = fx_list(e, j, &n);
+    if (l) return ap(o, l[fx_idx(v, n)]);
     if (e || j || blk[B_FX].type != FX_WHAMMY) return apl(o, v);
     const int32_t s = iv[(v + 5u) / 10u];
     *o++ = s < 0 ? '-' : '+';
@@ -96,21 +121,23 @@ static uint32_t fx_min(uint32_t e, uint32_t j) { return (e == 3 && j == 0) ? 20u
 /* ---- bottom line: message, moving knob or pedal, or what the controls do here ---- */
 #define OVL_MS 1500u
 #define MSG_DSP "Needs DSP firmware v0.5 or newer"
+#define MSG_DSP15 "Needs DSP firmware v0.15 or newer"
 static uint32_t ovl_until, ovl_ped;
-static void bottom(const char *s, uint16_t fg, uint16_t bg) { box(FSMALL, 0, 220, 320, 20, MID, s, fg, bg); }
+static void bottom(const char *s, uint16_t fg, uint16_t bg) { box(FSMALL, PAD, 220, 320 - 2 * PAD, 20 - PAD, MID, s, fg, bg); }
 static void draw_ovl(void) {                                        /* MASTER knob or pedal just moved */
     char b[24], *o = b;
     const uint32_t pc = ovl_ped ? ped_val * 100u / 4095u : master_val;
     o = ap(o, !ovl_ped ? "MASTER " : ped_fx() == 1u ? "WAH " : ped_fx() ? "WHAMMY " : ped_tgt ? "PEDAL IN " : "PEDAL OUT ");
     o = apl(o, pc); *o++ = '%'; *o = 0;
-    box(FSMALL, 0, 220, 120, 20, MID, b, WHITE, C_PANEL);
-    rect(120, 220, 200, 6, C_PANEL); rect(120, 235, 200, 5, C_PANEL); rect(312, 226, 8, 9, C_PANEL);
-    bar(120, 226, 192, 9, pc, 100, GREEN);
+    box(FSMALL, 2, 220, 118, 18, MID, b, WHITE, C_PANEL);
+    rect(120, 220, 198, 5, C_PANEL); rect(120, 234, 198, 4, C_PANEL); rect(310, 225, 8, 9, C_PANEL);
+    bar(120, 225, 190, 9, pc, 100, GREEN);
 }
 static const char *hint(void) {
     if (scr == SCR_FX) return "PRESS TOP: on/off    PRESS LOW: back";
     if (scr == SCR_DRUM) return "PRESS LOW: back      RHYTHM: looper";
-    if (scr == SCR_LOOP) return "PRESS LOW: back  or hold LEFT, tap RIGHT";
+    if (scr == SCR_LOOP) return "PRESS LOW: back or hold LEFT, tap RIGHT";
+    if (scr == SCR_LEARN) return ln_hint();
     if (BIG_ON() || REST()) return "HOLD LEFT: tuner    HOLD RIGHT: looper";
     if (sel_par >= F_FX) return "PRESS TOP: edit      PRESS LOW: on/off";
     if (sel_par == 8) return "PRESS TOP: list       PRESS LOW: L = R";
@@ -180,13 +207,13 @@ static void draw_preset(void) {                                     /* header, o
         if (big_force || ck != last_c) { draw_chain(162); draw_chips(98, 194, 44, 0); }
         if (big_force) draw_status();
     } else if (rest) {
-        if (big_force || key != last) box(&FXXL, 46, 0, 228, 98, MID, nb, fg, bg);
-        if (big_force || !same) box(FAUTO, 4, 99, 312, 43, MID, n ? nm : "No name", n ? WHITE : GREY, BLACK);
-        if (big_force || ck != last_c) draw_chips(280, 0, 0, 14);
+        if (big_force || key != last) box(&FXXL, 46, 2, 228, 96, MID, nb, fg, bg);
+        if (big_force || !same) box(FAUTO, 6, 99, 308, 43, MID, n ? nm : "No name", n ? WHITE : GREY, BLACK);
+        if (big_force || ck != last_c) draw_chips(278, 2, 0, 14);
     } else {
-        if (big_force || key != last) box(&FXL, 4, 0, 56, 42, MID, nb, fg, bg);
-        if (big_force || !same) box(FAUTO, 66, 0, 212, 42, LEFT, n ? nm : "No name", n ? WHITE : GREY, BLACK);
-        if (big_force || ck != last_c) draw_chips(280, 0, 0, 14);
+        if (big_force || key != last) box(&FXL, 6, 2, 56, 41, MID, nb, fg, bg);
+        if (big_force || !same) box(FAUTO, 68, 2, 208, 41, LEFT, n ? nm : "No name", n ? WHITE : GREY, BLACK);
+        if (big_force || ck != last_c) draw_chips(278, 2, 0, 14);
     }
     for (uint32_t k = 0; k <= n; k++) last_n[k] = nm[k];
     last = key; last_c = ck; big_force = 0;
@@ -218,51 +245,51 @@ static void draw_focus(void) {
     else if (f == 8) { lbl = "CAB RIGHT"; val = cab_r ? cab_name(cab_r - 1) : "Same as left"; cur = cab_r; cnt = cab_r ? n_cab : 0; }
     else if (f < F_FX) { lbl = knob_long[f - 2]; o = knob_str(f - 2, b); if (f == 3 || f == 7) o = ap(o, " dB"); *o = 0; }
     else { lbl = fx_lbl[f - F_FX]; val = fx_type[f - F_FX][blk[field_blk(f)].type]; }
-    rect(4, 44, 5, 77, on ? c : C_OFF);
-    box(&FM, 9, 44, 7, 20, LEFT, "", c, C_PANEL);
-    box(&FM, 16, 44, 192, 20, LEFT, lbl, on ? c : GREY, C_PANEL);
+    rect(6, 44, 5, 77, on ? c : C_OFF);
+    box(&FM, 11, 44, 7, 20, LEFT, "", c, C_PANEL);
+    box(&FM, 18, 44, 188, 20, LEFT, lbl, on ? c : GREY, C_PANEL);
     char p[8] = {0}, *q = p;
     if (cnt) { q = apl(q, cur); *q++ = '/'; q = apl(q, cnt); *q = 0; }
-    box(FSMALL, 208, 44, 56, 20, RIGHT, p, GREY, C_PANEL);
-    rect(264, 44, 8, 20, C_PANEL); rect(312, 44, 4, 20, C_PANEL); rect(272, 44, 40, 3, C_PANEL); rect(272, 61, 40, 3, C_PANEL);
-    if (f == 7) rect(272, 47, 40, 14, C_PANEL); else chip(272, 47, 40, 14, on ? "ON" : "OFF", on, c);
-    rect(9, 64, 7, 41, C_PANEL);
+    box(FSMALL, 206, 44, 56, 20, RIGHT, p, GREY, C_PANEL);
+    rect(262, 44, 8, 20, C_PANEL); rect(310, 44, 4, 20, C_PANEL); rect(270, 44, 40, 3, C_PANEL); rect(270, 61, 40, 3, C_PANEL);
+    if (f == 7) rect(270, 47, 40, 14, C_PANEL); else chip(270, 47, 40, 14, on ? "ON" : "OFF", on, c);
+    rect(11, 64, 7, 41, C_PANEL);
     if (f >= 2 && f <= 7) {                                          /* a large dial next to the value */
-        box(FAUTO, 16, 64, 230, 41, LEFT, val, on ? WHITE : GREY, C_PANEL);
-        rect(9, 105, 237, 16, C_PANEL); rect(302, 64, 14, 57, C_PANEL); rect(246, 120, 56, 1, C_PANEL);
-        dial(246, 64, 56, *par_ptr(sel_knob_par()), 100, on ? c : GREY, C_PANEL);
+        box(FAUTO, 18, 64, 226, 41, LEFT, val, on ? WHITE : GREY, C_PANEL);
+        rect(11, 105, 233, 16, C_PANEL); rect(300, 64, 14, 57, C_PANEL); rect(244, 120, 56, 1, C_PANEL);
+        dial(244, 64, 56, *par_ptr(sel_knob_par()), 100, on ? c : GREY, C_PANEL);
     } else {
         if (f < F_FX) {                                              /* amp or cab: small, between the one before and the one after it */
             const uint32_t amp = f == 0, n = amp ? n_amp : f == 1 ? n_cab : n_cab + 1u, i = f == 8 ? cab_r : blk[amp ? B_AMP : B_CAB].type;
             for (uint32_t k = 0; k < 2; k++) {
                 const uint32_t j = n ? (i + (k ? 1u : n - 1u)) % n : 0;
                 const char *s = n < 2u || i >= n || (k && n == 2u) ? "" : amp ? amp_name(j) : f == 1 ? cab_name(j) : j ? cab_name(j - 1u) : "Same as left";
-                box(FSMALL, 16, k ? 104 : 64, 300, 17, LEFT, s, GREY, C_PANEL);
+                box(FSMALL, 18, k ? 104 : 64, 296, 17, LEFT, s, GREY, C_PANEL);
             }
-            box(FAUTO, 16, 81, 300, 23, LEFT, val, on ? WHITE : GREY, C_PANEL);
-            rect(9, 105, 7, 16, C_PANEL);
+            box(FAUTO, 18, 81, 296, 23, LEFT, val, on ? WHITE : GREY, C_PANEL);
+            rect(11, 105, 7, 16, C_PANEL);
             return;
         }
-        uint32_t nw = 300;
+        uint32_t nw;
         {                                             /* name, and the picture of the sound in the space that is left */
             const Blk *k = &blk[field_blk(f)];
             nw = text_w(&FL, val) + 12u;
-            if (nw > 240u) nw = 240u;
-            pic(f - F_FX, type_known(field_blk(f)) ? k->type : 0, k->p, 16u + nw, 66, 292u - nw, 36, on ? c : C_OFF, C_PANEL);
-            rect(16u + nw, 64, 292u - nw, 2, C_PANEL); rect(16u + nw, 102, 292u - nw, 3, C_PANEL); rect(308, 64, 8, 41, C_PANEL);
+            if (nw > 236u) nw = 236u;
+            pic(f - F_FX, type_known(field_blk(f)) ? k->type : 0, k->p, 18u + nw, 66, 288u - nw, 36, on ? c : C_OFF, C_PANEL);
+            rect(18u + nw, 64, 288u - nw, 2, C_PANEL); rect(18u + nw, 102, 288u - nw, 3, C_PANEL); rect(306, 64, 8, 41, C_PANEL);
         }
-        box(FAUTO, 16, 64, nw, 41, LEFT, val, on ? WHITE : GREY, C_PANEL);
+        box(FAUTO, 18, 64, nw, 41, LEFT, val, on ? WHITE : GREY, C_PANEL);
         char s[44], *w = s;
         {
             for (uint32_t j = 0; j < 3; j++) {
-                if (!fx_list(f - F_FX, j)) { w = ap(w, fx_par(f - F_FX, j)); *w++ = ' '; }        /* names speak for themselves */
+                uint32_t n; if (!fx_list(f - F_FX, j, &n)) { w = ap(w, fx_par(f - F_FX, j)); *w++ = ' '; }        /* names speak for themselves */
                 w = fx_val(w, f - F_FX, j);
                 if (j < 2) w = ap(w, "   ");
             }
         }
         *w = 0;
-        rect(9, 105, 7, 16, C_PANEL);
-        box(FSMALL, 16, 105, 300, 16, LEFT, s, GREY, C_PANEL);
+        rect(11, 105, 7, 16, C_PANEL);
+        box(FSMALL, 18, 105, 296, 16, LEFT, s, GREY, C_PANEL);
     }
 }
 /* One field in the overview; the selected one has a white border */
@@ -271,7 +298,7 @@ static void draw_cell(uint32_t f) {
     const uint16_t c = field_col(f), b = sel ? WHITE : BLACK;
     if (f == 0 || f == 1 || f == 8) {
         if (REST()) return;
-        const uint32_t x = f == 0 ? 4 : (f == 1 ? 126 : 222), w = f == 0 ? 120 : 94;
+        const uint32_t x = f == 0 ? 6 : (f == 1 ? 126 : 222), w = f == 0 ? 118 : f == 1 ? 94 : 92;
         char s[28], *o = s;
         if (f) { *o++ = f == 1 ? 'L' : 'R'; *o++ = ' '; }
         o = ap(o, f == 0 ? amp_name(blk[B_AMP].type) : f == 1 ? cab_name(blk[B_CAB].type) : cab_r ? cab_name(cab_r - 1) : "= left"); *o = 0;
@@ -280,14 +307,14 @@ static void draw_cell(uint32_t f) {
         rect(x + 5, 124, 3, 17, C_PANEL);
         box(FSMALL, x + 8, 124, w - 9, 17, LEFT, s, on ? WHITE : GREY, C_PANEL);
     } else if (f < F_FX) {
-        const uint32_t x = 4 + (f - 2) * 52;
+        const uint32_t i = f - 2, x = 6 + i * 51 + (i > 4 ? 1 : 0), w = i > 3 ? 52 : 51;
         char s[8]; *knob_str(f - 2, s) = 0;
-        frame(x, 144, 52, 38, b);
-        box(FSMALL, x + 1, 145, 50, 14, MID, knob_lbl[f - 2], on ? c : GREY, C_PANEL);
+        frame(x, 144, w, 38, b);
+        box(FSMALL, x + 1, 145, w - 2, 14, MID, knob_lbl[f - 2], on ? c : GREY, C_PANEL);
         rect(x + 1, 159, 2, 22, C_PANEL); dial(x + 3, 159, 22, *par_ptr(knob_par[f - 2]), 100, on ? c : GREY, C_PANEL);
-        box(FSMALL, x + 25, 159, 26, 22, MID, s, on ? WHITE : GREY, C_PANEL);
+        box(FSMALL, x + 25, 159, w - 26, 22, MID, s, on ? WHITE : GREY, C_PANEL);
     } else {
-        const uint32_t x = 4 + (f - F_FX) * 63;
+        const uint32_t x = 6 + (f - F_FX) * 62;
         const Blk *k = &blk[field_blk(f)];
         frame(x, 183, 60, 36, b);                                    /* a little pedal: name in its colour, below what it does */
         box(FSMALL, x + 1, 184, 58, 14, MID, fx_lbl[f - F_FX], on ? BLACK : GREY, on ? c : C_PANEL);
@@ -316,7 +343,7 @@ static void sel_move(int sl) {
 /* Between the edit view and the view at rest: only the upper part and the frame of the selected field change */
 static void draw_top(void) {
     if (MODAL()) return;
-    rect(4, 0, 312, 143, BLACK);
+    rect(6, 2, 308, 141, BLACK);
     big_force = 1; draw_preset();
     for (uint32_t f = 0; f < N_VP; f++) if (f < 2 || f == 8 || f == sel_par) draw_cell(f);
     draw_focus(); draw_status();
@@ -338,8 +365,8 @@ static void draw_meter_v(uint32_t x, uint32_t f) {                  /* level at 
 static void meters_draw(uint32_t force) {                           /* input left, output right */
     NOT_DBG();
     const uint8_t fi = (uint8_t)(((uint32_t)m_in * 35u + 63u) / 127u), fo = (uint8_t)(((uint32_t)m_out * 35u + 63u) / 127u), fl = m_fl & 0x0Cu;
-    if (force || fi != d_in) { d_in = fi; draw_meter_v(0, fi); }
-    if (force || fo != d_out) { d_out = fo; draw_meter_v(317, fo); }
+    if (force || fi != d_in) { d_in = fi; draw_meter_v(PAD, fi); }
+    if (force || fo != d_out) { d_out = fo; draw_meter_v(320 - PAD - 3, fo); }
     if (force || fl != d_fl) { d_fl = fl; draw_status(); }
     if (m_load != d_load) draw_load();
 }
@@ -358,19 +385,18 @@ static void ui_back(void) { d_in = d_out = d_fl = 255; draw_all(); }
 
 /* Title line of the screens below */
 static void title(const char *s, uint16_t c) {
-    box(FSMALL, 0, 0, 6, 24, LEFT, "", c, c);
-    box(&FM, 6, 0, 8, 24, LEFT, "", c, C_PANEL);
-    box(&FM, 14, 0, 210, 24, LEFT, s, c, C_PANEL);
+    rect(2, 2, 5, 22, c); rect(7, 2, 8, 22, C_PANEL);
+    box(&FM, 15, 2, 209, 22, LEFT, s, c, C_PANEL);
 }
-static void title_right(const char *s, uint16_t fg, uint16_t bg) { box(FSMALL, 224, 0, 96, 24, MID, s, fg, bg); }
+static void title_right(const char *s, uint16_t fg, uint16_t bg) { box(FSMALL, 224, 2, 94, 22, MID, s, fg, bg); }
 
 /* ---- effects screen ---- */
 static uint32_t fx_f;                                               /* selected field: block * 4 + (0 type, 1..3 value) */
 static void fx_strip(void) {
     for (uint32_t e = 0; e < N_FX; e++) {
-        const uint32_t on = blk[fx_blk[e]].on, x = e * 64;
-        box(FSMALL, x + 1, 0, 62, 24, MID, fx_lbl[e], on ? BLACK : GREY, on ? fx_col[e] : C_PANEL);
-        rect(x, 26, 64, 3, e == fx_f / 4u ? WHITE : BLACK);
+        const uint32_t on = blk[fx_blk[e]].on, x = 3 + e * 63;
+        box(FSMALL, x, 2, 62, 22, MID, fx_lbl[e], on ? BLACK : GREY, on ? fx_col[e] : C_PANEL);
+        rect(x, 26, 62, 3, e == fx_f / 4u ? WHITE : BLACK);
     }
 }
 static void fx_pic(void) {                                          /* what it does to the sound, over the whole width */
@@ -496,14 +522,16 @@ static void loop_event(void) {                                      /* state or 
 
 static void scr_draw(void) {                                        /* the open one of the three screens, completely */
     fill_rect(0, 0, 320, 240, BLACK);
-    if (scr == SCR_FX) { fx_draw(); box(FSMALL, 0, 200, 320, 18, MID, "TOP: change  LOW: next  TAP: delay time", GREY, BLACK); }
-    else if (scr == SCR_DRUM) { drum_draw(); box(FSMALL, 0, 204, 320, 16, MID, "FEET: LEFT tap tempo   RIGHT start/stop", GREY, BLACK); }
-    else { loop_draw(); box(FSMALL, 0, 199, 320, 18, MID, "TOP: level  TAP: undo  PLAY: as RIGHT", GREY, BLACK); }
+    if (scr == SCR_FX) { fx_draw(); box(FSMALL, 2, 200, 316, 18, MID, "TOP: change  LOW: next  TAP: delay time", GREY, BLACK); }
+    else if (scr == SCR_DRUM) { drum_draw(); box(FSMALL, 2, 204, 316, 16, MID, "FEET: LEFT tap tempo   RIGHT start/stop", GREY, BLACK); }
+    else if (scr == SCR_LEARN) ln_draw();
+    else { loop_draw(); box(FSMALL, 2, 199, 316, 18, MID, "TOP: level  TAP: undo  PLAY: as RIGHT", GREY, BLACK); }
     draw_status();
 }
 static uint32_t dr_changed;                                         /* pattern, tempo, drum or looper level not stored yet */
 static void scr_open(uint32_t s) { ovl_until = msg_until = 0; lp_hold = 0; scr = s; draw_all(); }
 static void scr_close(void) {
+    if (scr == SCR_LEARN) ln_leave();
     scr = SCR_MAIN; lp_hold = 0;
     if (dr_changed) { if (presets_commit()) show_msg("Save failed", RED); }
     ui_back();
@@ -519,13 +547,13 @@ static void brw_draw(void) {
     title(brw_kind == 2 ? "CAB RIGHT" : (brw_kind ? "CAB LEFT" : "AMP MODELS"), c);
     char s[8], *o = s; o = apl(o, brw_cur + 1); *o++ = '/'; o = apl(o, brw_n()); *o = 0;
     title_right(s, GREY, C_PANEL);
-    rect(0, 24, 320, 4, BLACK);
+    rect(2, 24, 316, 4, BLACK);
     const uint32_t act = brw_act(), n = brw_n();
     for (uint32_t r = 0; r < BRW_ROWS; r++) {
         const uint32_t i = brw_top + r, y = 28 + r * 24, cur = i == brw_cur, use = i < n;
         const uint16_t bg = !use ? BLACK : cur ? c : BLACK, fg = cur ? BLACK : WHITE;
-        box(FSMALL, 0, y, 22, 24, MID, use && i == act ? "*" : "", cur ? BLACK : c, bg);
-        box(FAUTO, 22, y, 298, 24, LEFT, use ? brw_name(i) : "", fg, bg);
+        box(FSMALL, 2, y, 20, 24, MID, use && i == act ? "*" : "", cur ? BLACK : c, bg);
+        box(FAUTO, 22, y, 296, 24, LEFT, use ? brw_name(i) : "", fg, bg);
     }
     bottom("TOP: select, press: load   LOW: back", GREY, BLACK);
 }
@@ -725,19 +753,20 @@ static void tun_service(void) {
 }
 
 /* ---- settings (SYSTEM) ---- */
-#define N_SET 14
+#define N_SET 17
 #define STM_ROWS 8u
-static const uint8_t stm_ord[N_SET] = {4, 5, 6, 10, 13, 11, 12, 9, 0, 1, 2, 3, 7, 8};   /* order of the lines: pedal first */
+static const uint8_t stm_ord[N_SET] = {16, 4, 5, 6, 10, 14, 15, 13, 11, 12, 9, 0, 1, 2, 3, 7, 8};   /* order of the lines: pedal first */
 static uint32_t stm_top;
 static void stm_draw(void) {
     char b[24], *o;
     static const char *const lbl[N_SET] = {"MIDI channel", "MIDI send preset", "MIDI receive preset", "MIDI controllers", "Pedal (this preset)", "Pedal controls",
-        "Recalibrate pedal", "Cab simulation", "Debug view", "Tuner", "Input level", "Drums", "Looper", "Effects"};
+        "Recalibrate pedal", "Cab simulation", "Debug view", "Tuner", "Input level", "Drums", "Looper", "Effects",
+        "Hiss filter", "Hiss threshold", "Learn guitar"};
     if (stm_sel < stm_top) stm_top = stm_sel;
     if (stm_sel >= stm_top + STM_ROWS) stm_top = stm_sel - STM_ROWS + 1u;
     title("SETTINGS", C_EQ);
     o = b; o = apl(o, stm_sel + 1); *o++ = '/'; o = apl(o, N_SET); *o = 0; title_right(b, GREY, C_PANEL);
-    rect(0, 24, 320, 4, BLACK);
+    rect(2, 24, 316, 4, BLACK);
     for (uint32_t r = 0; r < STM_ROWS; r++) {
         const uint32_t i = stm_ord[stm_top + r], cur = stm_top + r == stm_sel, y = 28 + r * 22;
         o = b;
@@ -749,21 +778,23 @@ static void stm_draw(void) {
         else if (i == 5) o = ap(o, ped_fx() == 1u ? "Foot Wah" : ped_fx() ? "Whammy" : ped_tgt ? "Input" : "Output");
         else if (i == 7) o = ap(o, blk[B_CAB].on ? "On" : "Off");
         else if (i == 10) { if (in_trim) *o++ = in_trim < 0 ? '-' : '+'; o = apl(o, (uint32_t)(in_trim < 0 ? -in_trim : in_trim)); o = ap(o, " dB"); }
+        else if (i == 14) { if (!dsp_new()) o = ap(o, "--"); else if (hiss_st) { o = apl(o, hiss_st); *o++ = '%'; } else o = ap(o, "Off"); }
+        else if (i == 15) { if (!dsp_new()) o = ap(o, "--"); else { const int32_t t = hiss_thr; if (t) *o++ = t < 0 ? '-' : '+'; o = apl(o, (uint32_t)(t < 0 ? -t : t)); o = ap(o, " dB"); } }
         else o = ap(o, i == 6 ? "Press" : ">");
         *o = 0;
         const uint16_t bg = cur ? C_EQ : BLACK;
-        rect(0, y, 10, 22, bg);
+        rect(2, y, 8, 22, bg);
         box(&FM, 10, y, 212, 22, LEFT, lbl[i], cur ? BLACK : WHITE, bg);
         box(&FM, 222, y, 88, 22, RIGHT, b, cur ? BLACK : C_EQ, bg);
-        rect(310, y, 10, 22, bg);
+        rect(310, y, 8, 22, bg);
     }
     char v[40]; o = v; o = ap(o, "Pedal UI v"); o = ap_ver(o); o = ap(o, "    DSP ");
     if (rt_ver_ok) { *o++ = 'v'; o = apl(o, rt_vmaj); *o++ = '.'; o = apl(o, rt_vmin); } else o = ap(o, "--");
     *o = 0;
     box(FSMALL, 0, 204, 320, 16, MID, v, GREY, BLACK);
-    bottom("TOP: change, press: do   LOW press: back", GREY, BLACK);
+    bottom("TOP: change, press: do  LOW press: back", GREY, BLACK);
 }
-static void stm_open(void) { if (scr) { scr = SCR_MAIN; lp_hold = 0; } stm = 1; stm_draw(); }
+static void stm_open(void) { if (scr) { if (scr == SCR_LEARN) ln_leave();  scr = SCR_MAIN; lp_hold = 0; } stm = 1; stm_draw(); }
 static void stm_close(void) {
     stm = 0; dbg = 0;
     if (set_changed || dr_changed) { const int r = presets_commit(); show_msg(r == 0 ? "Settings saved" : "Save failed", r == 0 ? GREEN : RED); }
@@ -791,6 +822,14 @@ static void stm_change(int steps, uint32_t press) {
         if (t != in_trim) { in_trim = t; send_in_trim(); set_changed = 1; }
         break;
     }
+    case 14: case 15: {
+        if (!steps && !press) break;
+        if (!dsp_new()) { bottom(MSG_DSP15, BLACK, AMBER); return; }
+        if (stm_ord[stm_sel] == 14) { const int32_t t = press ? (hiss_st ? 0 : 50) : (int32_t)hiss_st + steps * 5; hiss_set(0, (uint32_t)(t < 0 ? 0 : t > 100 ? 100 : t)); }       /* press = off and on */
+        else { const int32_t t = press ? 0 : hiss_thr + steps; hiss_set(1, (uint32_t)((t < -HISS_THR ? -HISS_THR : t > HISS_THR ? HISS_THR : t) + HISS_THR)); }
+        break;
+    }
+    case 16: if (press) { stm = 0; scr_open(SCR_LEARN); return; } break;
     case 9: if (press) { stm = 0; tun_open(); return; } break;
     case 8: if (press) { stm = 0; dbg = 1; fill_rect(0, 0, 320, 240, BLACK); debug_draw(); return; } break;
     case 11: if (press) { stm = 0; scr_open(SCR_DRUM); return; } break;
@@ -805,3 +844,4 @@ static void sys_press(void) {                                   /* SYSTEM: menu 
     else if (stm) stm_close();
     else stm_open();
 }
+#include "learn.h"

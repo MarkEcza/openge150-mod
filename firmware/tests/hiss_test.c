@@ -27,6 +27,20 @@ int main(void)
     hiss_reset(); run(0, N, 1); double e = 0; for (int i = 100800; i < 384000; i++) e += pow(y[i] - x[i], 2);
     e = 10 * log10(e / 283200 + 1e-20) - db(x, 100800, 384000); ok(e < -60, "6 s chord: difference %.0f dB", e);
     ok(db(y, 432000, N) - db(x, 432000, N) < -14, "noise 1 s after the chord: %.1f dB (playing was not learnt as noise)", db(y, 432000, N) - db(x, 432000, N));
+    /* since v0.14 the input is some 60 dB quieter than where learning starts: the floor follows, and then quiet notes pass */
+    for (int i = 0; i < N; i++) { x[i] = nz[i] * 0.0012f; if (i > N - 96000) x[i] += 0.00004f * sinf(6.2831853f * 220.0f * (float)(i % 48000) / 48000.0f); }
+    hiss_reset(); run(0, N, 1); ok(db(y, N - 192000, N - 100000) - db(x, N - 192000, N - 100000) < -14, "input noise of %.0f dB: %.1f dB after 8 s", db(x, 0, 48000), db(y, N - 192000, N - 100000) - db(x, N - 192000, N - 100000));
+    ok(fabs(db(y, N - 48000, N) - db(x, N - 48000, N)) < 0.5, "a note at -91 dB above it: %+.2f dB", db(y, N - 48000, N) - db(x, N - 48000, N));
+    /* notes played quietly for 10 s (each fades, every 1.2 s the next) are not learnt */
+    for (int i = 0; i < N; i++) { const int k = i % 57600; x[i] = nz[i] * 0.01f + 0.004f * expf(-(float)k / 30000.0f) * sinf(6.2831853f * 196.0f * (float)(i % 48000) / 48000.0f); }
+    hiss_reset(); run(0, N, 1); ok(fabs(db(y, N - 57600, N) - db(x, N - 57600, N)) < 0.5, "12 s of quiet notes: %+.2f dB at the end", db(y, N - 57600, N) - db(x, N - 57600, N));
+    /* strength and threshold */
+    static const int sg[4] = { 0, 25, 50, 100 }; double rd[4];
+    for (int k = 0; k < 4; k++) { memcpy(x, nz, sizeof x); hiss_config((unsigned)sg[k], 0); hiss_reset(); run(0, N, 1); rd[k] = db(y, N - 96000, N) - db(x, N - 96000, N); if (!k) ok(!memcmp(x, y, sizeof x), "strength 0: bit-identical"); }
+    ok(rd[1] < -7 && rd[1] > -12 && rd[2] < -14 && rd[2] > -22 && rd[3] < rd[2] - 6, "strength 25, 50, 100: %.1f, %.1f, %.1f dB", rd[1], rd[2], rd[3]);
+    double th[3]; for (int k = 0; k < 3; k++) { for (int i = 0; i < N; i++) x[i] = nz[i] * (i > N / 2 ? 2.2f : 1.0f); hiss_config(50, (k - 1) * 9); hiss_reset(); run(0, N, 1); th[k] = db(y, N / 2 + 24000, N / 2 + 96000) - db(x, N / 2 + 24000, N / 2 + 96000); }
+    ok(th[0] > -1 && th[2] < -14 && th[1] > th[2], "noise that gets 7 dB louder, threshold -9, 0, +9: %.1f, %.1f, %.1f dB", th[0], th[1], th[2]);
+    hiss_config(50, 0);
     /* switching must not click: largest step stays that of the noise */
     memcpy(x, nz, sizeof x); hiss_reset(); float st = 0, sx = 0; for (int i = 0; i < N; i += 32) hiss_process(x + i, y + i, 32, i / 24000 & 1);
     for (int i = 1; i < N; i++) { st = fmaxf(st, fabsf(y[i] - y[i - 1])); sx = fmaxf(sx, fabsf(x[i] - x[i - 1])); }

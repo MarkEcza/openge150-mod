@@ -59,7 +59,7 @@ function gdFw(cmd, p) {
 // Drums: docs/DRUMS.md, effects and looper: docs/EFFECTS_LOOPER.md.
 // Older firmware: newUi = false is UI firmware before v0.25 (13-byte SGET reply, 18..1B unknown; mute = true: no answer at all to them),
 // drumPatterns = 0 is DSP firmware before v0.5. loopMem = false: the memory test of the looper failed (state 0).
-export const cfg = { eq: 1, cabR: 0, pedIn: 0, flags: 0, ch: 0, pedMode: 0, view: 0, nCab: 1, tun: null, trim: 20, cur: 0, dirty: 0, newUi: true, mute: false, loopMem: true, fxAvail: 2, drumPatterns: 8, drum: { on: 0, pattern: 1, bpm: 100, level: 60 }, live: false, fx: fxEncode(fxDefaults()) };
+export const cfg = { eq: 1, cabR: 0, pedIn: 0, flags: 0, ch: 0, pedMode: 0, view: 0, nCab: 1, tun: null, trim: 20, cur: 0, dirty: 0, newUi: true, mute: false, loopMem: true, fxAvail: 3, hiss: [50, 9], drumPatterns: 8, drum: { on: 0, pattern: 1, bpm: 100, level: 60 }, live: false, fx: fxEncode(fxDefaults()) };
 export const presetMem = Array.from({ length: 32 }, (_, i) => ({ name: ('P' + i).padEnd(16, ' '), core: [1, 0, 1, 0, 0, 50, 50, 50, 50, 50, 80, 40, 35, 60], rsv: [0, 0], fx: fxEncode(fxDefaults()) }));
 /** Every command the simulated device received, [cmd, ...data], for tests ("nothing is sent to old firmware"). */
 export const rxLog = [];
@@ -89,7 +89,8 @@ function sset(id, v) {
     const [lo, hi, key] = { 12: [0, 1, 'on'], 13: [0, cfg.drumPatterns - 1, 'pattern'], 14: [40, 240, 'bpm'], 15: [0, 100, 'level'] }[id];
     if (v < lo || v > hi) return 1;
     cfg.drum[key] = v;
-  } else if (id !== 10) return 1;
+  } else if (id === 16 || id === 17) { if (!cfg.newUi || cfg.fxAvail < 3 || v > (id === 16 ? 100 : 18)) return 1; cfg.hiss[id - 16] = v; }
+  else if (id !== 10) return 1;
   return 0;
 }
 // ---- Looper: advances in real time (clock can be replaced in tests), nothing is recorded ----
@@ -141,7 +142,7 @@ function gdCfg(cmd, d) {
   if (cmd >= 0x18 && cmd <= 0x1b) return cfg.newUi ? fxCmd(cmd, d) : cfg.mute ? 'mute' : reply(0x7f, [cmd]);
   if (cmd === 0x16) {
     const t = cfg.tun, m = cfg.drum, old = [cfg.eq, cfg.cabR, cfg.pedIn, cfg.flags, cfg.ch, cfg.pedMode, cfg.view, cfg.nCab, ...(t ? [(t.hz10 >> 7) & 127, t.hz10 & 127, t.conf, 1] : [0, 0, 0, 0]), cfg.trim];
-    return reply(0x56, cfg.newUi ? [...old, m.on, m.pattern, m.bpm >> 7, m.bpm & 127, m.level, cfg.drumPatterns] : old);
+    return reply(0x56, cfg.newUi ? [...old, m.on, m.pattern, m.bpm >> 7, m.bpm & 127, m.level, cfg.drumPatterns, cfg.fxAvail >= 3 ? 1 : 0, ...cfg.hiss] : old);
   }
   if (cmd === 0x17) { const [id, hi, lo] = d, v = (hi << 7) | lo; return reply(0x57, [sset(id, v)]); }
   if (cmd === 0x04) { const p = presetMem[d[0]]; return reply(0x44, [...ascii(p.name), ...p.core, p.rsv[0], p.rsv[1]]); }

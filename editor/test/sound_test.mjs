@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { FX_BLOCKS, fxDefaults, fxProblem, fxRange } from '../js/effects.js';
 import { History, changes, fitSound, kinds, sameSound, soundOf, surprise } from '../js/sound.js';
-import { ARP_NOTES, EQ_BANDS, SLICE_STEPS, STEPS_PER_BEAT, cabFace, eqBand, eqGain, eqScope, eqValue, fxPad, fxScope, gateDb, gateScope, gateValue, padPos, padValue, tileOf } from '../js/scope.js';
+import { ARP_NOTES, EQ_BANDS, SLICE_STEPS, STEPS_PER_BEAT, STEP_FILTER, VOWEL_PAIRS, cabFace, eqBand, eqGain, eqScope, eqValue, fxPad, fxScope, gateDb, gateScope, gateValue, padPos, padValue, tileOf } from '../js/scope.js';
 import { parseBackup } from '../js/backup.js';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const P = (o = {}) => ({ name: 'A', ampOn: true, model: 1, cabOn: true, ir: 2, nsOn: false, amp: [50, 50, 50, 50, 50, 80], gate: [40, 35, 60], eqOff: false, pedalIn: false, pedalOn: false, cabR: 0, fx: fxDefaults(), ...o });
@@ -12,10 +12,10 @@ function apply(a, list) { const s = structuredClone(a); for (const [k, ...v] of 
 
 // changes
 let seed = 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-const any = () => ({ ...S({ ampOn: rnd() < 0.5, model: Math.floor(rnd() * 9), nsOn: rnd() < 0.5, eqOff: rnd() < 0.5, pedalOn: rnd() < 0.5, amp: Array.from({ length: 6 }, () => Math.floor(rnd() * 101)) }), fx: surprise(true, rnd) });
+const any = () => ({ ...S({ ampOn: rnd() < 0.5, model: Math.floor(rnd() * 9), nsOn: rnd() < 0.5, eqOff: rnd() < 0.5, pedalOn: rnd() < 0.5, amp: Array.from({ length: 6 }, () => Math.floor(rnd() * 101)) }), fx: surprise(3, rnd) });
 let bad = 0, order = 0, invalid = 0; for (let i = 0; i < 3000; i++) { const a = any(), b = any(), c = changes(a, b); if (JSON.stringify(apply(a, c)) !== JSON.stringify(b) || changes(b, b).length) bad++; const isOn = (x) => (x[0] === 'fx' ? x[2] === 0 : /On$/.test(x[0]) && x[0] !== 'pedalOn') && !!x.at(-1), first = c.findIndex(isOn); if (first >= 0 && !c.slice(first).every(isOn)) order++; if (fxProblem(b.fx)) invalid++; }
 ok(!bad, `3000 changes from sound to sound arrive exactly (${bad} wrong)`); ok(!order, 'blocks are switched on last'); ok(!invalid, 'random effects are always valid');
-{ let loud = 0, v11 = 0, foot = 0; for (let i = 0; i < 3000; i++) { const r = surprise(false, rnd); if (r[0].p[2] !== 50 || r[1].p[2] !== 50 || r[3].p[1] > 60) loud++; if (r.some((x, b) => FX_BLOCKS[b].types[x.type].v11)) v11++; if (r[0].type === 3 || r[0].type === 4) foot++; } ok(!loud && !v11 && !foot, 'random effects: levels neutral, feedback at most 60, nothing the older DSP lacks, no foot pedal'); }
+{ let loud = 0, v11 = 0, foot = 0; for (let i = 0; i < 3000; i++) { const r = surprise(1, rnd); if (r[0].p[2] !== 50 || r[1].p[2] !== 50 || r[3].p[1] > 60) loud++; if (r.some((x, b) => FX_BLOCKS[b].types[x.type].need)) v11++; if (r[0].type === 3 || r[0].type === 4) foot++; } ok(!loud && !v11 && !foot, 'random effects: levels neutral, feedback at most 60, nothing the older DSP lacks, no foot pedal'); }
 
 // undo
 { const h = new History(), a = { ...S() }, b = structuredClone(a), c = structuredClone(a); b.amp[0] = a.amp[0] + 5; c.amp[0] = a.amp[0] + 9; h.rest(a, 0); h.hold = true; h.edit('a0', 1000); h.rest(b, 2500); h.edit('a0', 2600); h.hold = false; h.rest(c, 4000); ok(sameSound(h.undo(c, 4100), a) && !h.back.length, 'a pause while a knob is held does not split the undo step'); }
@@ -26,10 +26,12 @@ ok(!bad, `3000 changes from sound to sound arrive exactly (${bad} wrong)`); ok(!
   const big = any(); h.mark(s, big, t); const before = s; s = big; ok(sameSound(h.undo(s, t), before), 'undo after a whole sound'); const g = new History(5); for (let i = 0; i < 20; i++) { g.rest({ ...s, model: i }, i * 2000); g.edit('x' + i, i * 2000 + 1); } ok(g.back.length === 5, 'the number of steps is limited'); }
 
 // library
-{ const files = ['presets-synth-bank.json', 'presets-all.json', 'presets-effects-only.json'].map((f) => parseBackup(readFileSync(new URL('../../sounds/real/' + f, import.meta.url), 'utf8')).presets), all = files.flat();
-  const full = { nAmp: 9, nCab: 12, hasFx: true, fx11: true }; ok(all.every((p) => !fitSound(p, full).missing.length && sameSound(fitSound(p, full).sound, soundOf(p))), `${all.length} library sounds fit a pedal with everything`);
-  const old = files[0].map((p) => fitSound(p, { ...full, fx11: false })); ok(old.some((r) => r.missing.length) && old.every((r) => r.sound.fx.every((x, b) => !FX_BLOCKS[b].types[x.type].v11)), 'older DSP firmware: the new effects are left out, and it is said');
-  ok(all.every((p) => fitSound(p, { nAmp: 0, nCab: 0, hasFx: false, fx11: false }).sound.fx === null), 'pedal without effects'); ok(files[0].every((p) => kinds(p).includes('fx')) && files[0].filter((p) => kinds(p).includes('synth')).length > 20, 'kinds: effects only, synth'); }
+{ const files = ['presets-synth-bank.json', 'presets-all.json', 'presets-effects-only.json', 'presets-harmony-amps.json', 'presets-harmony-synths.json'].map((f) => parseBackup(readFileSync(new URL('../../sounds/real/' + f, import.meta.url), 'utf8')).presets), all = files.flat();
+  const full = { nAmp: 9, nCab: 12, hasFx: true, fxAvail: 3 }; ok(all.every((p) => !fitSound(p, full).missing.length && sameSound(fitSound(p, full).sound, soundOf(p))), `${all.length} library sounds fit a pedal with everything`);
+  const old = files[0].map((p) => fitSound(p, { ...full, fxAvail: 1 })); ok(old.some((r) => r.missing.length) && old.every((r) => r.sound.fx.every((x, b) => !FX_BLOCKS[b].types[x.type].need)), 'older DSP firmware: the new effects are left out, and it is said');
+  for (const avail of [0, 1, 2]) ok(files.slice(3).flat().every((p) => { const r = fitSound(p, { ...full, fxAvail: avail }), n = p.fx && FX_BLOCKS.some((b) => p.fx[b.key]?.on && (b.types[p.fx[b.key].type].need ?? 0) > avail); return !n || r.missing.length; }), `the v0.15 sounds say what is missing (pedal level ${avail})`);
+  ok(new Set(all.map((p) => p.name)).size >= 126, `${new Set(all.map((p) => p.name)).size} different names`);
+  ok(all.every((p) => fitSound(p, { nAmp: 0, nCab: 0, hasFx: false, fxAvail: 0 }).sound.fx === null), 'pedal without effects'); ok(files[0].every((p) => kinds(p).includes('fx')) && files[0].filter((p) => kinds(p).includes('synth')).length > 20, 'kinds: effects only, synth'); }
 
 // pictures
 { const src = readFileSync(new URL('../../firmware/src/effects.c', import.meta.url), 'utf8'), body = (n) => src.slice(src.indexOf(n), src.indexOf('};', src.indexOf(n)));
@@ -38,6 +40,8 @@ ok(!bad, `3000 changes from sound to sound arrive exactly (${bad} wrong)`); ok(!
   const pic = readFileSync(new URL('../../firmware_gd32/src/pic.h', import.meta.url), 'utf8'), part = (n) => pic.slice(pic.indexOf(n), pic.indexOf('};', pic.indexOf(n)));      // the same tables for the pedal's screen
   const pa = [...part('pic_arp[11][9] = {').slice(18).matchAll(/\{([\d, -]+)\}/g)].map((m) => m[1].split(',').map(Number)); ok(pa.length === 11 && pa.every((r, i) => r[0] === r.length - 1 && r.slice(1).join() === arp[i].join()), "arpeggio notes on the pedal's screen as in the DSP");
   const ps = [...part('pic_slice[11][2]').matchAll(/0x(..), 0x(..)/g)].map((m) => [parseInt(m[1], 16), parseInt(m[2], 16)]); ok(JSON.stringify(ps) === JSON.stringify(sl), "slicer steps on the pedal's screen as in the DSP");
+  const stf = (t, n) => t.slice(t.indexOf(n)).match(/\{ ?([\d, ]+?) ?\}/)[1].split(',').map(Number).join(); ok(stf(src, 's_stf[16]') === STEP_FILTER.join() && stf(pic, 'pic_stf[16]') === STEP_FILTER.join(), 'step filter as in the DSP, here and on the pedal');
+  ok([...body('s_vw[11][2]').matchAll(/\{ (\d), (\d) \}/g)].map((m) => m[1] + m[2]).join() === VOWEL_PAIRS.map((v) => v.join('')).join(), 'vowels as in the DSP');
   ok(body('s_div48[11]').match(/\{([^}]+)$/)[1].split(',').map((n) => +n / 48).join() === STEPS_PER_BEAT.join(), 'speeds as in the DSP');
   let nan = 0, n = 0; FX_BLOCKS.forEach((def, b) => def.types.forEach((_, type) => { for (const f of [0, 0.37, 1]) for (const g of [0, 0.5, 1]) { const x = { type, p: [0, 1, 2].map((j) => padValue(b, j, [f, g, 0.5][j])) }; for (const big of [false, true]) { const o = fxScope(b, x, { bpm: 97, big }); n++; if (!o || /NaN|undefined|Infinity/.test(o) || /grip/.test(o) !== (big && fxPad(b, x))) nan++; } } if (/NaN|undefined/.test(fxScope(b, tileOf(b, type)))) nan++; }));
   ok(!nan, `${n} pictures of all effects without a gap`); ok(padValue(3, 0, -1) === fxRange(3, 2)[0] && padValue(3, 0, 2) === fxRange(3, 2)[1], 'dragging stays within the range');

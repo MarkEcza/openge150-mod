@@ -2,7 +2,7 @@
 // env comes from app.js: { dev, mk, markPick, knob, ctl, fail, notice, isDemo, isTunerOn, fresh(id), touch(id) }.
 // fresh(id) = true while the last edit of this control is recent; the reported value is then ignored, so controls do not jump back.
 import { SET, DRUM } from './midi.js';
-import { FX_BLOCKS, LOOP, LOOP_STATE as S, LOOP_TEXT, fxCopy, fxList, fxPedal, fxRange, fxSnap, fxText } from './effects.js';
+import { FX_BLOCKS, LOOP, LOOP_STATE as S, LOOP_TEXT, fxCopy, fxHas, fxIndex, fxList, fxPedal, fxRange, fxSnap, fxStep, fxText } from './effects.js';
 import { PATTERNS, TapTempo, DrumPreview, clampBpm, patternRows } from './drums.js';
 import { ask } from './dialog.js';
 import { draw as put, pad } from './controls.js';
@@ -24,20 +24,20 @@ export function tiles(mk, host, list, empty, pick) {
 // ---------- effect blocks ----------
 /** drums: { bpm(), setBpm(v), tap(t) }: arpeggio and slicer follow the drum tempo. */
 export function initEffects({ dev, mk, markPick, knob, fail, fresh, touch, drums }) {
-  let live = null, shown11 = null; const knobs = {}, taps = new TapTempo();
+  let live = null, shownAvail = null; const knobs = {}, taps = new TapTempo();
   const send = (b, par, v) => dev.fxSet(b, par, v).catch(fail);
   const typeOf = (b) => FX_BLOCKS[b].types[live[b].type] ?? FX_BLOCKS[b].types[0];
   function setType(b, i) { if (!live) return; live[b].type = i; touch('xType' + b); live[b].p.forEach((v, j) => knobs[`x${b}_${j}`].show(v)); draw(); send(b, 1, i); }
   /** Next type that this pedal has */
-  function stepType(b, d) { if (!live) return; const t = FX_BLOCKS[b].types, n = t.length; let i = live[b].type; do i = (i + d + n) % n; while (t[i].v11 && !dev.fx11 && i !== live[b].type); setType(b, i); }
+  function stepType(b, d) { if (!live) return; const t = FX_BLOCKS[b].types, n = t.length; let i = live[b].type; do i = (i + d + n) % n; while (!fxHas(b, i, dev.fxAvail) && i !== live[b].type); setType(b, i); }
   const rows = [];                                                       // per block: chips for the values with names
   FX_BLOCKS.forEach((def, b) => {
     $('xOn' + b).addEventListener('change', () => { if (!live) return; live[b].on = $('xOn' + b).checked; touch('xOn' + b); draw(); send(b, 0, live[b].on ? 1 : 0); });
     $(`x${b}Prev`).onclick = () => stepType(b, -1); $(`x${b}Next`).onclick = () => stepType(b, 1);
     def.types[0].p.forEach((label, j) => {
       const [min, max] = fxRange(b, 2 + j), time = b === DELAY && j === 0, id = `x${b}_${j}`;
-      const tip = () => time ? '20 to 1000 ms' : FX_BLOCKS[b].types[live?.[b].type]?.p[j] === 'Interval' ? 'Semitones with the pedal at the toe; 12 is one octave. At the heel you hear the guitar unchanged.' : label === 'Level' ? '50 is the same level as without the block' : label === 'Mix' ? '0 is only the dry signal' : '';
-      const c = { id, label, min, max, def: def.def[j], step: () => fxList(live?.[b], b, j) ? 10 : 0, fmt: (v) => fxText(live?.[b], b, j, v), tip,
+      const tip = () => time ? '20 to 1000 ms' : FX_BLOCKS[b].types[live?.[b].type]?.name === 'Whammy' && j === 0 ? 'Semitones with the pedal at the toe; 12 is one octave. At the heel you hear the guitar unchanged.' : label === 'Level' ? '50 is the same level as without the block' : label === 'Mix' ? '0 is only the dry signal' : '';
+      const c = { id, label, min, max, def: def.def[j], step: () => { const n = fxList(live?.[b], b, j)?.length; return n ? 100 / (n - 1) : 0; }, fmt: (v) => fxText(live?.[b], b, j, v), tip,
         send: async (raw) => { if (live) { const v = fxSnap(live[b], b, j, raw); await send(b, 2 + j, v); } }, onEdit: (raw) => { if (live) { live[b].p[j] = fxSnap(live[b], b, j, raw); draw(); } } };
       knobs[id] = knob($('bk' + b), c); knob($('xKnobs' + b), c);
     });
@@ -58,16 +58,16 @@ export function initEffects({ dev, mk, markPick, knob, fail, fresh, touch, drums
       host.replaceChildren(...t.p.flatMap((label, j) => {
         const l = fxList(x, b, j); knobs[`x${b}_${j}`].hide($('xKnobs' + b), !!l); if (!l) return [];
         const row = mk('div', '', 'chip-row'), g = mk('div', '', 'chips'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', label);
-        g.append(...l.map((name, i) => { const c = mk('button', name); c.onclick = () => knobs[`x${b}_${j}`].turn(i * 10); return c; })); row.append(mk('b', label), g); r.groups.push([j, g]); return [row];
+        g.append(...l.map((name, i) => { const c = mk('button', name); c.onclick = () => knobs[`x${b}_${j}`].turn(fxStep(i, l.length)); return c; })); row.append(mk('b', label), g); r.groups.push([j, g, l.length]); return [row];
       }));
       rows[b] = r;
     }
-    for (const [j, g] of rows[b].groups) markPick(g, Math.floor((x.p[j] + 5) / 10));
+    for (const [j, g, n] of rows[b].groups) markPick(g, fxIndex(x.p[j], n));
   }
   function draw() {
     if (!live) return;
     const bpm = drums.bpm();
-    if (shown11 !== !!dev.fx11) { shown11 = !!dev.fx11; FX_BLOCKS.forEach((def, b) => tiles(mk, $('xType' + b), def.types.map((t, i) => ({ name: t.name, art: fxScope(b, tileOf(b, i)), note: t.v11 && !shown11 ? 'needs an update' : '' })), '', (i) => setType(b, i))); }
+    if (shownAvail !== dev.fxAvail) { shownAvail = dev.fxAvail; FX_BLOCKS.forEach((def, b) => tiles(mk, $('xType' + b), def.types.map((t, i) => ({ name: t.name, art: fxScope(b, tileOf(b, i)), note: !fxHas(b, i, shownAvail) ? 'needs an update' : '' })), '', (i) => setType(b, i))); }
     live.forEach((x, b) => {
       const type = typeOf(b);
       $('nFx' + b).classList.toggle('on', x.on); $('nFx' + b + 'V').textContent = type.name; $('xOn' + b).checked = x.on;
@@ -93,7 +93,7 @@ export function initEffects({ dev, mk, markPick, knob, fail, fresh, touch, drums
       draw();
     },
     draw, record: () => (live ? fxCopy(live) : null),
-    forget() { live = null; shown11 = null; },
+    forget() { live = null; shownAvail = null; },
     pedal: () => fxPedal(live),
   };
 }

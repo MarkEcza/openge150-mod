@@ -50,7 +50,8 @@ def t_drums(d, wav):
 
 def t_effects(d, wav):
     host('effects', d)
-    return hostcc.build([os.path.join(H, 'effects_test.c'), base_chain(d), *chain_parts(d, ['effects'])], d + '/effects', includes=[SRC, d]), [wav] if wav else []
+    return hostcc.build([os.path.join(H, 'effects_test.c'), base_chain(d), *chain_parts(d, ['effects'])], d + '/effects', includes=[SRC, d]), \
+        [[wav or '', *map(str, p)] for p in ((-1, 0, 0), (0, 0, 4), (0, 5, 8), (0, 9, 12), (0, 13, 17), (1, 0, 99), (2, 0, 5), (2, 6, 99), (3, 0, 99), (4, 0, 99))]
 
 
 def t_synth(d, wav):
@@ -121,8 +122,10 @@ def run(name, top, wav):
     d = os.path.join(top, name); os.makedirs(d)
     try:
         exe, args = TESTS[name](d, wav)
-        r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=170, errors='replace')
-        return name, r.stdout + r.stderr, r.returncode
+        parts = args if args and isinstance(args[0], list) else [args]                    # parts of a long test run at the same time
+        with ThreadPoolExecutor(os.cpu_count()) as ex:
+            rs = list(ex.map(lambda p: subprocess.run([exe, *p], capture_output=True, text=True, timeout=170, errors='replace'), parts))
+        return name, ''.join(r.stdout + r.stderr for r in rs), max((r.returncode for r in rs), key=abs)
     except (subprocess.SubprocessError, OSError) as e:
         return name, f'{e}\n', 1
 

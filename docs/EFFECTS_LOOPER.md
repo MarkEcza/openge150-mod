@@ -13,11 +13,11 @@ Every block has on/off, a type and three parameters. They belong to the preset. 
 
 | Block | UART | Types (index = protocol value) | p0 | p1 | p2 |
 |---|---|---|---|---|---|
-| 0 FX | F0 | 0 Compressor, 1 Boost, 2 Auto Wah, 3 Foot Wah, 4 Whammy, *5 Synth Lead, 6 Synth Bass, 7 Arpeggio, 8 Pitch Arp, 9 Octaver, 10 Swell, 11 Bit Crush* | see below | see below | Level |
-| 1 DRIVE | F1 | 0 Overdrive, 1 Distortion, 2 Fuzz | Gain | Tone | Level |
-| 2 MOD | F7 | 0 Chorus, 1 Flanger, 2 Phaser, 3 Tremolo, *4 Rotary, 5 Ring Mod, 6 Slicer* | Rate | Depth | Mix |
-| 3 DELAY | F8 | 0 Digital, 1 Analog, 2 Ping Pong, *3 Reverse* | Time, 20..1000 ms | Feedback | Mix |
-| 4 REVERB | F9 | 0 Room, 1 Hall, 2 Plate, *3 Shimmer* | Decay | Tone | Mix |
+| 0 FX | F0 | 0 Compressor, 1 Boost, 2 Auto Wah, 3 Foot Wah, 4 Whammy, *5 Synth Lead, 6 Synth Bass, 7 Arpeggio, 8 Pitch Arp, 9 Octaver, 10 Swell, 11 Bit Crush*, **12 Harmony, 13 Synth Pad, 14 Sync Lead, 15 Duo Synth, 16 Organ, 17 Talk Box** | see below | see below | Level |
+| 1 DRIVE | F1 | 0 Overdrive, 1 Distortion, 2 Fuzz, **3 Octave Fuzz, 4 Metal** | Gain | Tone | Level |
+| 2 MOD | F7 | 0 Chorus, 1 Flanger, 2 Phaser, 3 Tremolo, *4 Rotary, 5 Ring Mod, 6 Slicer*, **7 Vibrato, 8 Auto Pan, 9 Detune, 10 Step Filter** | Rate | Depth | Mix |
+| 3 DELAY | F8 | 0 Digital, 1 Analog, 2 Ping Pong, *3 Reverse*, **4 Tape, 5 Dual** | Time, 20..1000 ms | Feedback | Mix |
+| 4 REVERB | F9 | 0 Room, 1 Hall, 2 Plate, *3 Shimmer*, **4 Abyss, 5 Gated** | Decay | Tone | Mix |
 
 FX p0/p1: Compressor Sustain/Attack, Boost Drive/Tone, Auto Wah Sensitivity/Resonance, Foot Wah Range/Resonance, Whammy Interval/Tone,
 Synth Lead Filter/Glide, Synth Bass Filter/Resonance, Arpeggio and Pitch Arp Pattern/Speed, Octaver Sub/Up, Swell Attack/Sensitivity, Bit
@@ -48,6 +48,21 @@ They need DSP firmware v0.11 and UI firmware v0.26. With an older DSP the GD32 k
 - **Pitch Arp** shifts the guitar itself, like the whammy; power chords work too.
 - **Reverse** plays stretches of Time backwards, mono. **Shimmer** feeds the hall back an octave higher.
 
+## Effects of DSP v0.15 (**bold** in the table)
+They need DSP firmware v0.15 and UI firmware v0.30. Older firmware is treated as above.
+
+- **Harmony** (Interval, Key, Mix) adds a second voice that stays in the key. **Duo Synth** (Interval, Key, Level) does the same with two
+  synth voices. Interval = `round(value / 10)`: Oct-, 6th-, 5th-, 4th-, 3rd-, 3rd+, 4th+, 5th+, 6th+, Oct+, 3rd+5th (two voices).
+  Key = 24 values, index `(value * 23 + 50) / 100`, value `(index * 100 + 11) / 23`: C Cm C# C#m D Dm Eb Ebm E Em F Fm F# F#m G Gm Ab G#m A Am Bb Bbm B Bm.
+  One note at a time. A note outside the key moves like the next lower note in it.
+- **Synth Pad** Filter/Attack, **Sync Lead** Tone/Sweep, **Organ** Drawbars/Percussion follow one note like Synth Lead.
+- **Talk Box** Vowels/Sensitivity: how hard you play moves from one vowel to the other. Works with chords.
+- **Octave Fuzz** folds the wave, which adds the octave above. **Metal** is a tight two-stage distortion. Both Gain/Tone/Level.
+- **Vibrato**, **Auto Pan**: Rate/Depth/Mix. **Detune**: Detune/Delay/Mix, left up and right down. **Step Filter**: Speed/Resonance/Mix, eight steps at the
+  tempo of the drums, speeds as above.
+- **Tape** has moving pitch and darker repeats, **Dual** different times left and right. Time/Feedback/Mix as usual.
+- **Abyss** repeats an octave lower each time, **Gated** stops abruptly. Abyss: Decay/Depth (amount of the octave)/Mix, Gated: Length/Tone/Mix.
+
 ## Editor <-> GD32 (SysEx `F0 7D 'O' 'G' <cmd> ... F7`)
 Effect record = 30 bytes: 5 blocks in the order above, each `on type p0_hi p0_lo p1 p2` (`p0 = hi << 7 | lo`).
 
@@ -59,8 +74,8 @@ Effect record = 30 bytes: 5 blocks in the order above, each `on type p0_hi p0_lo
 | 1B LOOP | `action value_hi value_lo` | `5B status state pos_hi pos_lo len_hi len_lo level flags` |
 
 - status 0 = ok, 1 = out of range or not available, nothing changed. An FXPUT with any invalid field is refused as a whole.
-- `avail` = 1 if the DSP firmware is v0.5 or newer, 2 if it also has the effects of v0.11; otherwise 0 and the editor hides or disables the
-  effects. For avail 1 the editor leaves those effects out of presets it writes, and says so.
+- `avail` = 1 if the DSP firmware is v0.5 or newer, 2 if it also has the effects of v0.11, 3 if it has those of v0.15; otherwise 0 and the editor hides or disables the
+  effects. For avail 1 and 2 the editor leaves the missing effects out of presets it writes, and says so.
 - Older UI firmware answers `7F cmd` or not at all: the editor treats that as "no effects, no looper". It probes once per connection,
   with FXGET 7F, and only after PING reported v0.25 or newer.
 - The existing COMMIT (14), preset select (13) and capture (15) include the effects.

@@ -99,6 +99,25 @@
     <p class="hint">Drums and looper go on when you change the preset. The loop is lost when you switch off.</p>
   </div>
   <div class="card">
+    <h2>Learn guitar</h2>
+    <div class="shots">
+      <figure><img src="img/chord.png" width="640" height="480" alt="C major as a chord diagram with fingers and notes"><figcaption>Chords</figcaption></figure>
+      <figure><img src="img/practice.png" width="640" height="480" alt="Minor pentatonic box on the neck, eight of 23 notes played"><figcaption>Scale practice</figcaption></figure>
+      <figure><img src="img/jam.png" width="640" height="480" alt="Blues in A with the chord to play now and the next one"><figcaption>Jam</figcaption></figure>
+      <figure><img src="img/find.png" width="640" height="480" alt="The pedal asks for E on the D string"><figcaption>Find the note</figcaption></figure>
+    </div>
+    <p>Press <b>SYSTEM</b>, then the <b>top knob</b> on <b>Learn guitar</b>. Your sound stays on while the pedal listens and shows what you play on the neck.</p>
+    <ul>
+      <li><b>Chords:</b> 17 kinds in every key, with several shapes each. Pick the strings one by one; each turns green when it is right.</li>
+      <li><b>Scales:</b> 16 scales, on the whole neck or box by box. Press the top knob to practise a box up and down; the pedal counts wrong notes and the time.</li>
+      <li><b>Chords of a key:</b> which seven chords belong together, as triads or seventh chords.</li>
+      <li><b>Jam:</b> the drums play one of 12 progressions, the display shows this chord, the next one and a scale for your solo.</li>
+      <li><b>Find the note:</b> a game to learn the neck. Left foot switch shows the answer, right skips.</li>
+    </ul>
+    <p>The bottom knob selects a field, the top knob changes it, the foot switches change shape or box. Press the bottom knob to go back.</p>
+    <p class="hint">The pedal hears one note at a time, so it checks a chord string by string. Listening needs DSP firmware 0.15.</p>
+  </div>
+  <div class="card">
     <h2>Save a preset</h2>
     <div class="shots">
       <figure><img src="img/name.png" width="640" height="480" alt="Name editor with 16 characters"><figcaption>Name editor (SAVE)</figcaption></figure>
@@ -113,7 +132,7 @@
   <div class="card">
     <h2>Expression pedal</h2>
     <ol>
-      <li>Press <b>SYSTEM</b>. The first line is <b>Pedal (this preset)</b>. Turn the top knob to switch it on.</li>
+      <li>Press <b>SYSTEM</b>. The second line is <b>Pedal (this preset)</b>. Turn the top knob to switch it on.</li>
       <li><b>Pedal controls</b> selects what it changes: <b>Output</b> is a volume pedal, <b>Input</b> changes the level before the amp and therefore the distortion.</li>
       <li>Press SYSTEM to close the settings and move the pedal once through its full range. The device learns the range and remembers it.</li>
       <li>Press <b>SAVE</b> twice to keep the pedal in this preset.</li>
@@ -121,6 +140,7 @@
     <p><b>Foot Wah and Whammy</b> are types of the FX block. While one of them is on, the pedal always controls it and does not change the volume. Foot Wah sweeps from low (heel) to high (toe); Range sets how high. Whammy passes the guitar unchanged at the heel and bends it to the chosen interval at the toe, from two octaves down (−24 semitones) to two octaves up (+24). It works best with single notes and power chords; full chords can sound rough.</p>
     <p><b>Synth Lead, Synth Bass and Arpeggio</b> replace your guitar with a synthesiser that follows the note you play, bends included. Play one note at a time; chords confuse them. <b>Pitch Arp</b> does the same with your real guitar sound. Pattern sets the notes, Speed their length, and the tempo is the one of the drums, even while the drums are off. With the drums running, the steps stay on their beat.</p>
     <p><b>Octaver</b> adds an octave below and above, <b>Swell</b> fades every note in, <b>Bit Crush</b> makes it sound like an old computer. New in the other blocks: Rotary, Ring Mod and Slicer (Mod), Reverse (Delay) and Shimmer (Reverb). These need UI firmware 0.26 and DSP firmware 0.11.</p>
+    <p><b>Harmony</b> adds a second guitar that stays in your key: set <b>Key</b> to the key you play in and <b>Interval</b> to the distance, or 3rd+5th for two voices. <b>Duo Synth</b> does the same as a synthesiser. <b>Synth Pad</b>, <b>Sync Lead</b> and <b>Organ</b> follow single notes; <b>Talk Box</b> makes the guitar speak, harder picking moves the vowel. Also new: Octave Fuzz and Metal (Drive), Vibrato, Auto Pan, Detune and Step Filter (Mod), Tape and Dual (Delay), Abyss and Gated (Reverb). These need UI firmware 0.30 and DSP firmware 0.15.</p>
     <p class="hint">If the range is wrong, use "Recalibrate pedal" in the settings: select it, press the top knob and move the pedal through its full range again.</p>
   </div>
   <div class="card">
@@ -140,10 +160,13 @@
     <p>The bottom knob selects a line, the top knob changes it. For lines with "press", press the top knob. Press SYSTEM or the bottom knob to close; the settings are stored then.</p>
     <table class="midi">
       <tr><th>Line</th><th>Function</th></tr>
+      <tr><td>Learn guitar</td><td>Chords, scales, jam and a note game, see above</td></tr>
       <tr><td>Pedal (this preset)</td><td>Expression pedal on or off. Part of the preset, use SAVE.</td></tr>
       <tr><td>Pedal controls</td><td>Output or Input. Part of the preset, use SAVE.</td></tr>
       <tr><td>Recalibrate pedal</td><td>Learn the pedal range again</td></tr>
       <tr><td>Input level</td><td>-20 to +20 dB for all presets, before the IN meter, the gate and Gain. Use it to match your guitar. Press the top knob for 0 dB.</td></tr>
+      <tr><td>Hiss filter</td><td>How strongly steady noise is lowered while you do not play, 0 to 100 %. Press the top knob for off and back to 50 %. It works in presets with the gate on.</td></tr>
+      <tr><td>Hiss threshold</td><td>-9 to +9 dB. Higher if hiss remains, lower if notes fade out too early. Press for 0.</td></tr>
       <tr><td>Effects, Drums, Looper, Tuner</td><td>Open that screen</td></tr>
       <tr><td>MIDI channel</td><td>1 to 16 or Omni</td></tr>
       <tr><td>MIDI send preset</td><td>Send a program change when a foot switch changes the preset</td></tr>

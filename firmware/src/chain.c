@@ -349,7 +349,7 @@ HOT void chain_process(const float *in, float *outl, float *outr, int n)
         if (!sep) { memcpy(bufr, buf, (size_t)n * sizeof(float)); sep = true; }
         effects_post(buf, bufr, n);
     }
-    const bool mute = tuner_active();
+    const bool mute = tuner_active() == 1;
     const float ow = mute ? 0.0f : s_active.out_gain * s_cur_trim;      /* Stimmgeraet: Ausgang stumm */
     if (!s_playing) { s_og = ow; s_mg = s_active.master; }
     s_mg = glide(s_mg, s_active.master);         /* glides like the output level it is part of */

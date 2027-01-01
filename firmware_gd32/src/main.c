@@ -298,13 +298,16 @@ static void send_par(uint32_t i, uint32_t j) {
 static int32_t in_trim;               /* globaler Eingangspegel -20..+20 dB (Einstellung, nicht im Preset) */
 static void send_in_trim(void) { send_frame(0xFB, 0x89, (uint32_t)(in_trim + IN_TRIM_MAX)); }
 static void send_cab_r(void) { send_frame(blk_code[B_CAB], 0x8B, cab_r); }
+#define HISS_THR 9
+static uint32_t hiss_st = 50; static int32_t hiss_thr;       /* hiss filter for all presets: strength (0 = off), threshold in dB */
+static void hiss_send(void) { send_frame(0xFB, 0x90, hiss_st); send_frame(0xFB, 0x91, (uint32_t)(hiss_thr + HISS_THR)); }
 
 /* ---- Effects, drums, looper (docs/EFFECTS_LOOPER.md, docs/DRUMS.md) ---- */
 #define N_FX 5u
 static const uint8_t fx_blk[N_FX] = {B_FX, B_DS, B_MOD, B_DLY, B_REV};     /* protocol order -> block */
-static const uint8_t fx_ntype[N_FX] = {12, 3, 7, 4, 4}, fx_ntype5[N_FX] = {5, 3, 4, 3, 3};      /* all, and those of DSP firmware v0.5 .. v0.10 */
-static uint32_t dsp_old(void);
-static uint32_t fx_types(uint32_t e) { return dsp_old() ? fx_ntype5[e] : fx_ntype[e]; }
+static const uint8_t fx_ntype[N_FX] = {18, 5, 11, 6, 6}, fx_ntype11[N_FX] = {12, 3, 7, 4, 4}, fx_ntype5[N_FX] = {5, 3, 4, 3, 3};      /* all, those of DSP firmware v0.11 .. v0.14, and of v0.5 .. v0.10 */
+static uint32_t dsp_old(void), dsp_new(void);
+static uint32_t fx_types(uint32_t e) { return dsp_old() ? fx_ntype5[e] : dsp_new() ? fx_ntype[e] : fx_ntype11[e]; }
 static uint32_t type_known(uint32_t i) { for (uint32_t e = 0; e < N_FX; e++) if (fx_blk[e] == i) return blk[i].type < fx_types(e); return 1; }
 /* Foot wah and whammy: the expression pedal belongs to the effect, also in presets where it is off, and does not change the volume. 0 = neither, 1 wah, 2 whammy */
 static uint32_t ped_fx(void) { return blk[B_FX].on && (blk[B_FX].type == 3u || blk[B_FX].type == 4u) ? blk[B_FX].type - 2u : 0u; }
@@ -343,6 +346,7 @@ static void send_all(void) {
     send_frame(0xFB, 0x87, ped_tgt); delay_ms(2);
     send_cab_r(); delay_ms(2);
     send_in_trim(); delay_ms(2);
+    hiss_send(); delay_ms(2);
     for (uint32_t j = 0; j < 3; j++) { send_par(B_NS, j); delay_ms(2); }
     send_frame(0xFB, 0x8F, lp_lvl); delay_ms(2);                    /* first: tells the DSP that the effect values are ours */
     for (uint32_t e = 0; e < N_FX; e++) { fx_send(fx_blk[e]); delay_ms(2); }
@@ -452,6 +456,7 @@ static uint32_t m_ms;                /* Zeitpunkt des letzten Pegelrahmens */
 /* Effects, drums and looper need DSP firmware v0.5. The one place that decides it: SGET pattern count, FXGET avail and the screens. */
 static uint32_t dsp_ok(void) { return rt_ver_ok && (rt_vmaj > 0 || rt_vmin >= 5); }
 static uint32_t dsp_old(void) { return rt_ver_ok && rt_vmaj == 0 && rt_vmin < 11; }      /* without the synth and the other effects of v0.11 */
+static uint32_t dsp_new(void) { return !rt_ver_ok || rt_vmaj > 0 || rt_vmin >= 15; }     /* harmony and the other effects of v0.15, hiss filter settings, listening */
 
 
 #define N_PRESETS 32
@@ -470,7 +475,7 @@ static Preset presets[N_PRESETS];
 static Fx preset_fx[N_PRESETS][N_FX];          /* belongs to presets[] */
 static uint32_t cur_preset, preset_dirty, midi_ch;
 #define FW_VMAJOR 0u                  /* GD32-Firmware-Version: einzige Stelle (Splash, Menue, Ping, SysEx) */
-#define FW_VMINOR 29u
+#define FW_VMINOR 30u
 #define SF_NO_SEND 1u                 /* set_flags: Bit gesetzt = Funktion AUS (Standard 0 = alles an) */
 #define SF_NO_RECV 2u
 #define SF_NO_CC   4u
@@ -486,6 +491,12 @@ static void cab_sync(void) {                                       /* blk[B_CAB]
     set_changed = 1;
 }
 static uint32_t store_base, store_seq;
+static uint8_t hiss_set(uint32_t which, uint32_t v) {               /* 0 strength, 1 threshold + HISS_THR; 1 = refused */
+    if (!rt_ver_ok || !dsp_new() || v > (which ? 2u * HISS_THR : 100u)) return 1;
+    if (which) hiss_thr = (int32_t)v - HISS_THR; else hiss_st = v;
+    hiss_send(); set_changed = 1;
+    return 0;
+}
 
 #include "ui.h"
 static void draw_usb(void) {
@@ -656,6 +667,8 @@ static void pext_load(const PExt *x) {                               /* x = 0: d
     dr_bpm = x && x->bpm >= BPM_MIN && x->bpm <= BPM_MAX ? x->bpm : 100u;
     dr_lvl = x && x->level <= 100 ? x->level : 60u;
     lp_lvl = x && x->loop_level <= 100 ? x->loop_level : 80u;
+    hiss_st = x && x->rsv[0] && x->rsv[0] <= 101 ? x->rsv[0] - 1u : 50u;            /* 0 in pages written before v0.30 */
+    hiss_thr = x && x->rsv[1] && x->rsv[1] <= 2 * HISS_THR + 1 ? (int32_t)x->rsv[1] - 1 - HISS_THR : 0;
     dr_on = 0;
 }
 
@@ -705,7 +718,7 @@ static int store_write(uint32_t cal_only) {
         for (uint32_t i = 0; i < N_PRESETS; i++) dst[i] = presets[i];
         h->magic = PSTORE_MAGIC; h->cur = (uint8_t)cur_preset; h->midi_ch = (uint8_t)midi_ch; h->flags = (uint8_t)set_flags; h->in_trim = (int8_t)in_trim;
         ext->magic = PEXT_MAGIC; ext->ver = 1; ext->pattern = (uint8_t)dr_pat; ext->bpm = (uint8_t)dr_bpm; ext->level = (uint8_t)dr_lvl;
-        ext->loop_level = (uint8_t)lp_lvl; ext->rsv[0] = ext->rsv[1] = ext->rsv[2] = 0;
+        ext->loop_level = (uint8_t)lp_lvl; ext->rsv[0] = (uint8_t)(hiss_st + 1u); ext->rsv[1] = (uint8_t)(hiss_thr + HISS_THR + 1); ext->rsv[2] = 0;
         for (uint32_t i = 0; i < N_PRESETS; i++) for (uint32_t e = 0; e < N_FX; e++) ext->fx[i][e] = fx_pack(&preset_fx[i][e]);
         ext->crc = crc32_buf((const uint8_t *)ext, sizeof *ext - 4u);
     }
@@ -840,8 +853,8 @@ static void fx_turn(uint32_t e, uint32_t j, int su) {              /* knob; j 0 
     }
     const int32_t as = su < 0 ? -su : su, lo = (int32_t)fx_min(e, j - 1), hi = (int32_t)fx_max(e, j - 1);
     const uint32_t steps = fx_stepped(e, j - 1);
-    if (steps) su = su < 0 ? -10 : 10;                             /* one interval, pattern or note length per step */
-    int32_t v = steps ? ((int32_t)k->p[j - 1] + 5) / 10 * 10 + su : (int32_t)k->p[j - 1] + su * (hi > 100 ? (as >= 4 ? 25 : (as >= 2 ? 10 : 5)) : (as >= 4 ? 4 : (as >= 2 ? 2 : 1)));
+    const int32_t at = steps ? (int32_t)fx_idx(k->p[j - 1], steps) + (su < 0 ? -1 : 1) : 0;      /* one interval, pattern or note length per step */
+    int32_t v = steps ? (at < 0 ? 0 : at >= (int32_t)steps ? 100 : (int32_t)fx_at((uint32_t)at, steps)) : (int32_t)k->p[j - 1] + su * (hi > 100 ? (as >= 4 ? 25 : (as >= 2 ? 10 : 5)) : (as >= 4 ? 4 : (as >= 2 ? 2 : 1)));
     v = v < lo ? lo : (v > hi ? hi : v);
     if (v != (int32_t)k->p[j - 1]) fx_try(e, j + 1, (uint32_t)v);
 }
@@ -1205,6 +1218,7 @@ static void sx_sget(void) {
     *q++ = (uint8_t)(in_trim + IN_TRIM_MAX);
     *q++ = (uint8_t)dr_on; *q++ = (uint8_t)dr_pat; *q++ = (uint8_t)(dr_bpm >> 7); *q++ = (uint8_t)(dr_bpm & 0x7Fu); *q++ = (uint8_t)dr_lvl;
     *q++ = dsp_ok() ? N_PATTERNS : 0;
+    *q++ = (uint8_t)(rt_ver_ok && dsp_new()); *q++ = (uint8_t)hiss_st; *q++ = (uint8_t)(hiss_thr + HISS_THR);      /* since v0.30 */
     sx_reply(0x56, d, (uint32_t)(q - d));
 }
 /* ---- Mooer's memory chip (SPI flash on PB13 SCK, PB14 MISO, PB15 MOSI, CS PA3): READ ONLY ----
@@ -1282,6 +1296,7 @@ static uint8_t sx_sset(uint32_t id, uint32_t v) {
     case 10: return presets_commit() ? 1 : 0;
     case 11: if (v > 2u * IN_TRIM_MAX) return 1; in_trim = (int32_t)v - IN_TRIM_MAX; send_in_trim(); set_changed = 1; if (stm) stm_draw(); return 0;
     case 12: case 13: case 14: case 15: return drum_set(id, v);
+    case 16: case 17: { const uint8_t r = hiss_set(id - 16u, v); if (!r && stm) stm_draw(); return r; }
     default: return 1;
     }
 }
@@ -1291,7 +1306,7 @@ static void rx_poll(void);
 static uint32_t sx_effects(const uint8_t *in, uint32_t n) {         /* 1 = answered */
     if (in[4] == 0x18 && n >= 7 && (in[5] < N_PRESETS || in[5] == 0x7Fu)) {
         uint8_t d[1 + 6 * N_FX], *q = d;
-        *q++ = dsp_ok() ? (dsp_old() ? 1 : 2) : 0;
+        *q++ = dsp_ok() ? (dsp_old() ? 1 : dsp_new() ? 3 : 2) : 0;
         for (uint32_t e = 0; e < N_FX; e++) {
             Fx f;
             if (in[5] == 0x7Fu) fx_live(e, &f); else f = preset_fx[in[5]][e];
@@ -1611,6 +1626,8 @@ int main(void) {
                 const int32_t lo = dr_sel ? 0 : (int32_t)BPM_MIN, hi = dr_sel ? 100 : (int32_t)BPM_MAX, v = (int32_t)(dr_sel ? dr_lvl : dr_bpm) + st;
                 drum_try(dr_sel ? 15 : 14, (uint32_t)(v < lo ? lo : (v > hi ? hi : v)));
             }
+        } else if (su && scr == SCR_LEARN) {
+            ln_turn(su);
         } else if (su && scr == SCR_LOOP) {
             const int32_t v = (int32_t)lp_lvl + su * 2;
             if (loop_set_level((uint32_t)(v < 0 ? 0 : (v > 100 ? 100 : v)))) loop_try(0);   /* not available: say why */
@@ -1670,6 +1687,8 @@ int main(void) {
             const uint32_t old = dr_sel;
             dr_sel = (uint32_t)(((int32_t)dr_sel + sl % 3 + 3) % 3);
             drum_field(old); drum_field(dr_sel);
+        } else if (sl && scr == SCR_LEARN) {
+            ln_pick(sl);
         } else if (sl && scr == SCR_LOOP) {
             /* looper: nothing to select */
         } else if (sl) {
@@ -1691,6 +1710,8 @@ int main(void) {
                 fx_try(fx_f / 4u, 0, blk[fx_blk[fx_f / 4u]].on ? 0 : 1);
             } else if (!t1 && scr == SCR_DRUM) {
                 drum_try(12, !dr_on);
+            } else if (!t1 && scr == SCR_LEARN) {
+                ln_play();
             } else if (!t1 && scr == SCR_LOOP) {
                 loop_try(1);
             } else if (!t1 && !dbg && sel_par >= F_FX) {
@@ -1714,7 +1735,7 @@ int main(void) {
             } else if (!t2 && stm) {
                 stm_close();
             } else if (!t2 && scr) {
-                if (!dbg) scr_close();
+                if (!dbg) { if (scr == SCR_LEARN) ln_back(); else scr_close(); }
             } else if (!t2 && !dbg && edit_touch()) {
                 /* first click: only shows the edit view */
             } else if (!t2 && !dbg && sel_par >= F_FX) {
@@ -1737,7 +1758,7 @@ int main(void) {
         /* Footswitches. Main view and effects: left = preset down, held = tuner; right = preset up, held = looper (both on release).
          * Drums: left = tap tempo, right = start/stop. Looper: right = main action at once (foot_fast), left see below. */
         static uint32_t fl_t0, fl_pend, fr_t0, fr_pend;
-        const uint32_t menu = dbg || stm || brw || ned, feet = menu ? 0 : (scr == SCR_DRUM ? 2u : (scr == SCR_LOOP ? 3u : 1u));
+        const uint32_t menu = dbg || stm || brw || ned, feet = menu ? 0 : (scr == SCR_DRUM ? 2u : (scr == SCR_LOOP ? 3u : scr == SCR_LEARN ? 4u : 1u));
         foot_fast();
         const uint8_t f1 = (uint8_t)rd(GPIOA_BASE, 8), f2 = f2_now;
         if (f1 != fl && (uint32_t)(g_ms - f1_ms) >= 25u) {
@@ -1747,6 +1768,7 @@ int main(void) {
                 if (dbg == 2) tun_close();
                 else if (feet == 1u) fl_pend = 1;
                 else if (feet == 2u) { const uint32_t ms = tap_ms(); if (ms) tap_drums(ms); }
+                else if (feet == 4u) ln_foot(0);
                 else if (feet == 3u) { if (lp_state == 2) loop_try(2); else if (lp_state > 2) fl_pend = 3; }   /* recording: the moment counts */
             } else if (fl_pend == 1u && feet == 1u) {
                 preset_select(cur_preset + N_PRESETS - 1u);
@@ -1773,6 +1795,7 @@ int main(void) {
                 if (dbg == 2) tun_close();
                 else if (feet == 1u) fr_pend = 1;
                 else if (feet == 2u) drum_try(12, !dr_on);
+                else if (feet == 4u) ln_foot(1);
             } else if (fr_pend) {
                 fr_pend = 0;
                 if (feet == 1u) { preset_select(cur_preset + 1u); midi_pc_out(); }
@@ -1824,16 +1847,18 @@ int main(void) {
                 } else if (cur[i]) {
                     /* released */
                 } else if (i == 1) {                                 /* RHYTHM: drums -> looper -> back */
-                    if (scr == SCR_LOOP) scr_close(); else scr_open(scr == SCR_DRUM ? SCR_LOOP : SCR_DRUM);
+                    if (scr == SCR_LEARN) { if (ln_pg == LN_JAM) ln_play(); else drum_try(12, !dr_on); }      /* learning: drums on and off, here */
+                    else if (scr == SCR_LOOP) scr_close(); else scr_open(scr == SCR_DRUM ? SCR_LOOP : SCR_DRUM);
                 } else if (i == 2) {                                 /* TAP */
                     if (scr == SCR_LOOP) loop_try(3);
-                    else if (scr == SCR_DRUM) { const uint32_t ms = tap_ms(); if (ms) tap_drums(ms); }
+                    else if (scr == SCR_DRUM || scr == SCR_LEARN) { const uint32_t ms = tap_ms(); if (ms) tap_drums(ms); }
                     else tap_press();
                 } else if (i == 0) {                                 /* SAVE */
                     if (scr == SCR_DRUM || scr == SCR_LOOP) { const int r = presets_commit(); show_msg(r ? "Save failed" : "Settings saved", r ? RED : GREEN); }
-                    else ned_open();
+                    else if (scr != SCR_LEARN) ned_open();
                 } else if (i == 3) {                                 /* PLAY: the main action of the screen; otherwise the gate */
                     if (scr == SCR_LOOP) loop_try(1);
+                    else if (scr == SCR_LEARN) ln_play();
                     else if (scr == SCR_DRUM) drum_try(12, !dr_on);
                     else {
                         if (set_flags & SF_BIG) edit_touch();
@@ -1897,6 +1922,7 @@ int main(void) {
             }
             if (beat != dr_beat) { const uint32_t was = dr_beat; dr_beat = beat; if (scr_shows(SCR_DRUM)) drum_beat(was); }
         }
+        if (scr_shows(SCR_LEARN)) ln_service();
         midi_poll();
         if (dbg == 2) tun_service();
         if (dbg == 1 && (uint32_t)(g_ms - last_dbg) >= 500u) { last_dbg = g_ms; debug_draw(); }

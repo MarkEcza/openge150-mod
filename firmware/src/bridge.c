@@ -23,6 +23,7 @@
 #include "tuner.h"
 #include "drums.h"
 #include "effects.h"
+#include "hiss.h"
 #include "looper.h"
 #include "version.h"
 #include "qspi.h"
@@ -47,6 +48,7 @@ typedef struct { uint8_t on; uint16_t type; uint16_t p[12]; } blk_state_t;
 static blk_state_t blk[16];                   /* index = block - 0xF0 */
 static int cur_model = -1;                    /* aktives Modell aus dem Profilpaket */
 static uint16_t glob[8];                      /* FB 80.. */
+static unsigned s_hiss = 50; static int s_hiss_thr;    /* FB 90, 91: hiss filter; the same for all presets */
 static float in_trim_db;                      /* FB 89: globaler Eingangspegel, Wert = dB + 20 */
 volatile bridge_stats_t g_bridge;
 static bool s_fx_ui;                          /* the GD32 firmware knows the effect blocks */
@@ -153,7 +155,7 @@ static void apply(void)
     p.ir_slot_r   = -1;
     const blk_state_t *n = &blk[BLK_NS - 0xF0];
     p.gate_on       = n->on;
-    p.hiss_on       = n->on;                              /* hiss filter: together with the gate */
+    p.hiss_on       = true;                               /* hiss filter: FB 90 strength (0 = off), FB 91 threshold */
     p.gate_thr_db   = -80.0f + 60.0f * k(n->p[2]);       /* -80 .. -20 dBFS */
     p.gate_rel_ms   = 20.0f + 480.0f * k(n->p[3]);       /* 20 .. 500 ms */
     p.gate_depth_db = 10.0f + 70.0f * k(n->p[4]);        /* 10 .. 80 dB */
@@ -202,7 +204,7 @@ static void handle_frame(const uint8_t *f)
 
     if (b == 0xE0 && prm == 0x83) { send4(0xE0, 0x84, 0x00, 0x00); return; }   /* SAI mode: ack only */
     if (b == 0xFB) {
-        if (prm == 0x88) { tuner_set(val != 0); return; }                        /* FB 88: Stimmgeraet an/aus (Ausgang stumm) */
+        if (prm == 0x88) { tuner_set((int)(val > 2 ? 1 : val)); return; }        /* FB 88: 1 tuner (output silent), 2 listening for the learning screens, 0 off */
         if (prm == 0x89) { in_trim_db = (float)(val > 40 ? 40 : val) - 20.0f; apply(); return; }
         if (prm == 0x8A) { drums_set_on(val); return; }                          /* FB 8A..8D: drum machine, see docs/DRUMS.md */
         if (prm == 0x8B) { drums_set_pattern(val); return; }
@@ -210,6 +212,8 @@ static void handle_frame(const uint8_t *f)
         if (prm == 0x8D) { drums_set_level(val); return; }
         if (prm == 0x8E) { looper_action(val); return; }                         /* FB 8E/8F: looper */
         if (prm == 0x8F) { looper_set_level(val); if (!s_fx_ui) { s_fx_ui = true; apply_effects(); apply(); } return; }
+        if (prm == 0x90) { s_hiss = val > 100 ? 100 : val; hiss_config(s_hiss, s_hiss_thr); return; }
+        if (prm == 0x91) { s_hiss_thr = (int)(val > 2 * HISS_THR ? 2 * HISS_THR : val) - HISS_THR; hiss_config(s_hiss, s_hiss_thr); return; }
         if (prm >= 0x80 && prm < 0x88) { glob[prm - 0x80] = val; if (prm == 0x80 || prm == 0x82 || prm == 0x87) apply(); }
         if (prm == 0x86) {
             drums_set_on(0);                                         /* a freshly started GD32 shows the drums as off */

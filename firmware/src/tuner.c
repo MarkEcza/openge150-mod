@@ -19,7 +19,7 @@ static float s_ring[TN];
 static volatile uint32_t s_w;
 static volatile int s_on;
 
-void tuner_set(int on) { s_on = on ? 1 : 0; }
+void tuner_set(int on) { s_on = on == 2 ? 2 : on ? 1 : 0; }
 int tuner_active(void) { return s_on; }
 
 HOT void tuner_feed(const float *in, int n)

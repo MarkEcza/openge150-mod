@@ -1,5 +1,6 @@
 """Plays the presets through the pedal's own sound code (gate, effects, amp, EQ, cab, drums) on the PC, checks their loudness and writes WAVs.
-Needs a C compiler (see firmware/tests/hostcc.py). MIT. Usage: render.py <folder with amps/, cabs/, presets-all.json> [output folder for WAVs] [--set-master]"""
+Needs a C compiler (see firmware/tests/hostcc.py). MIT. Usage: render.py <folder with amps/, cabs/, presets-all.json> [output folder for WAVs] [--set-master]
+       render.py <folder> [output folder] --bank=<preset file> [--set]: any other bank, also without amp. --set writes LEVELS in make_presets.py."""
 import glob, json, os, struct, subprocess, sys, tempfile, wave
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
@@ -40,13 +41,34 @@ def write(path, y):
     with wave.open(path, 'wb') as f: f.setnchannels(2); f.setsampwidth(2); f.setframerate(48000); f.writeframes((np.clip(y, -1, 1) * 32767).astype('<i2').tobytes())
 
 
+def bank(src, file, out, put):
+    amps, cabs, _ = load(src); presets = json.load(open(os.path.join(src, file)))['presets']; R = {k: riff(k) for k in ('clean', 'rock', 'lead', 'bass')}; bad = False; got = {}
+    def kind(p):                                                                       # harmonies and synths follow one note at a time
+        if p['ampOn'] and KIND.get(amps[p['model']]['metadata']['name']) == 'bass': return 'bass'
+        f, dr = p['fx']['fx'], p['fx']['drive']; return 'lead' if f['on'] and f['type'] in (5, 7, 12, 13, 14, 15, 16, 17) else 'bass' if f['on'] and f['type'] == 6 else 'rock' if dr['on'] or p['model'] > 2 else 'clean'
+    with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor(6) as ex:
+        exe = build(d); ks = [kind(p) for p in presets]
+        for n, (p, k, y) in enumerate(zip(presets, ks, ex.map(lambda q: play(exe, q[0], amps[q[0]['model']] if q[0]['ampOn'] else None, cabs, R[q[1]]), zip(presets, ks)))):
+            aim = TARGET if p['ampOn'] else loudness(np.stack([R[k], R[k]], 1)); L, pk = loudness(y), np.abs(y).max(); step = min(aim - L, 20 * np.log10(PEAK / pk)); m = p['amp'][5]; want = int(np.clip(np.floor(m + step / .36 + .5), 0, 100))
+            short = step - (100 - m) * .36; off = abs(want - m) > 1 or short > 1.5; bad |= off or not np.isfinite(y).all(); got[p['name']] = want
+            print(f"{p['name']:16}{k:6} loudness {L:6.1f} of {aim:6.1f} dB  peak {pk:.2f}  master {m}" + (f'  -> should be {want}' if abs(want - m) > 1 else '  ok') + (f'  {short:.1f} dB too quiet at 100' if short > 1.5 else ''))
+            if out: os.makedirs(out, exist_ok=True); write(os.path.join(out, f"{n + 1:02d} {p['name']}.wav"), y * (1.7 if p['ampOn'] else 1))
+    if put:
+        import re
+        f = os.path.join(H, 'make_presets.py'); s = open(f, encoding='utf-8').read(); m = re.search(r'^LEVELS = (\{.*\})$', s, re.M); lv = json.loads(m[1].replace("'", '"')) | got
+        open(f, 'w', encoding='utf-8', newline='\n').write(s[:m.start(1)] + repr(lv) + s[m.end(1):]); bad = False
+    return bad
+
+
 def load(src):
     amps = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(src, 'amps', '*.nam')))]
     return amps, [read_cab(f) for f in sorted(glob.glob(os.path.join(src, 'cabs', '*.wav')))], json.load(open(os.path.join(src, 'presets-all.json')))['presets']
 
 
 if __name__ == '__main__':
-    arg = [a for a in sys.argv[1:] if a[0] != '-']; amps, cabs, presets = load(arg[0]); presets = [p for p in presets if p['ampOn'] and p['model'] < len(amps)]
+    arg = [a for a in sys.argv[1:] if a[0] != '-']; b = [a[7:] for a in sys.argv if a.startswith('--bank=')]
+    if b: sys.exit(bank(arg[0], b[0], arg[1] if len(arg) > 1 else None, '--set' in sys.argv))
+    amps, cabs, presets = load(arg[0]); presets = [p for p in presets if p['ampOn'] and p['model'] < len(amps)]
     R = {k: riff(k) for k in ('clean', 'rock', 'lead', 'bass')}; bad = False; masters = {}
     with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor(4) as ex:
         exe = build(d); kind = [KIND.get(amps[p['model']]['metadata']['name'], 'rock') for p in presets]

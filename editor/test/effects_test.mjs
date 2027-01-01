@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import * as sim from '../js/sim.js';
 import { Ge150, SET, BLK } from '../js/midi.js';
-import { ARP, SLICE, SPEED, fxForOld, FX_BLOCKS, FX_LIVE, LOOP, LOOP_STATE as S, LOOP_TEXT, WHAMMY, fxCopy, fxDecode, fxDefaults, fxEncode, fxPedal, fxProblem, fxSnap, fxText, fxUsed } from '../js/effects.js';
+import { ARP, HARMONY, KEYS, SLICE, SPEED, VOWELS, fxForOld, fxIndex, fxStep, FX_BLOCKS, FX_LIVE, LOOP, LOOP_STATE as S, LOOP_TEXT, WHAMMY, fxCopy, fxDecode, fxDefaults, fxEncode, fxPedal, fxProblem, fxSnap, fxText, fxUsed } from '../js/effects.js';
 import { makeBackup, parseBackup } from '../js/backup.js';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const { cfg, rxLog, looper, presetMem } = sim, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -15,9 +15,9 @@ const DEF = [0, 0, 0, 50, 50, 50, 0, 0, 0, 40, 50, 50, 0, 0, 0, 30, 50, 50, 0, 0
 ok(same(fxEncode(fxDefaults()), DEF), 'defaults are the 30 bytes of the contract (delay 400 ms = 3, 16)');
 const REC = [{ on: true, type: 2, p: [10, 20, 30] }, { on: true, type: 1, p: [100, 0, 77] }, { on: false, type: 3, p: [1, 2, 3] }, { on: true, type: 2, p: [1000, 45, 55] }, { on: true, type: 1, p: [0, 100, 100] }];
 ok(same(fxEncode(REC).slice(18, 24), [1, 2, 7, 104, 45, 55]) && same(fxDecode(fxEncode(REC)), REC), 'encode/decode round trip, 1000 ms = 7, 104');
-ok(FX_BLOCKS.map((b) => b.types.length).join() === '12,3,7,4,4' && FX_BLOCKS[0].types[2].p.join() === 'Sensitivity,Resonance,Level', 'types and control names');
+ok(FX_BLOCKS.map((b) => b.types.length).join() === '18,5,11,6,6' && FX_BLOCKS[0].types[2].p.join() === 'Sensitivity,Resonance,Level', 'types and control names');
 ok(!fxUsed(fxDefaults()) && fxUsed(REC) && !fxUsed(undefined), 'recognises records that differ from the defaults');
-for (const [m, f] of [['p1 101', (r) => { r[1].p[1] = 101; }], ['delay 19 ms', (r) => { r[3].p[0] = 19; }], ['delay 1001 ms', (r) => { r[3].p[0] = 1001; }], ['mod type 7', (r) => { r[2].type = 7; }], ['negative', (r) => { r[0].p[0] = -1; }], ['fraction', (r) => { r[0].p[0] = 1.5; }], ['four blocks', (r) => { r.pop(); }], ['on = 1', (r) => { r[0].on = 1; }]]) { const r = fxCopy(REC); f(r); ok(fxProblem(r), `record refused: ${m}`); }
+for (const [m, f] of [['p1 101', (r) => { r[1].p[1] = 101; }], ['delay 19 ms', (r) => { r[3].p[0] = 19; }], ['delay 1001 ms', (r) => { r[3].p[0] = 1001; }], ['mod type 11', (r) => { r[2].type = 11; }], ['negative', (r) => { r[0].p[0] = -1; }], ['fraction', (r) => { r[0].p[0] = 1.5; }], ['four blocks', (r) => { r.pop(); }], ['on = 1', (r) => { r[0].on = 1; }]]) { const r = fxCopy(REC); f(r); ok(fxProblem(r), `record refused: ${m}`); }
 
 // ---- foot wah and whammy: same intervals in the editor, on the display and in the DSP ----
 const src = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'), nums = (t, re) => t.match(re)[1].split(',').map(Number).join();
@@ -27,8 +27,8 @@ ok(nums(src('firmware/src/effects.c'), /s_wh_iv\[11\][^{]*\{([^}]+)\}/) === WHAM
 
 // ---- names: the display shows the same ones as the editor ----
 { const ui = src('firmware_gd32/src/ui.h'), dsp = src('firmware/src/effects.c'), strs = (t) => [...t.matchAll(/"([^"]*)"/g)].map((m) => m[1]).join();
-  for (const [n, l] of [['fx_arp', ARP], ['fx_speed', SPEED], ['fx_slice', SLICE]]) ok(l.length === 11 && strs(ui.match(new RegExp(`${n}\\[11\\] = \\{([^}]+)\\}`))[1]) === l.join(), `${n}: editor and display agree`);
-  ok(strs(ui.match(/fx_type\[N_FX\]\[12\] = \{([\s\S]*?)\}\};/)[1]) === FX_BLOCKS.flatMap((b) => b.types.map((t) => t.name)).join(), 'all effect names agree');
+  for (const [n, l] of [['fx_arp', ARP], ['fx_speed', SPEED], ['fx_slice', SLICE], ['fx_harm', HARMONY], ['fx_key', KEYS], ['fx_vowel', VOWELS]]) ok(l.length === (n === 'fx_key' ? 24 : 11) && strs(ui.match(new RegExp(`${n}\\[${l.length}\\] = \\{([^}]+)\\}`))[1]) === l.join(), `${n}: editor and display agree`);
+  ok(strs(ui.match(/fx_type\[N_FX\]\[18\] = \{([\s\S]*?)\}\};/)[1]) === FX_BLOCKS.flatMap((b) => b.types.map((t) => t.name)).join(), 'all effect names agree');
   ok(dsp.match(/last\[EFFECTS_BLOCKS\] = \{([^}]+)\}/)[1].split(',').map(Number).join() === FX_BLOCKS.map((b) => b.types.length - 1).join(), 'as many types as the DSP has');
   const beats = SPEED.map((s) => { const [, d, x] = s.match(/^1\/(\d+)([.T]?)$/); return 48 / (4 / d * (x === '.' ? 1.5 : x === 'T' ? 2 / 3 : 1)); }); ok(nums(dsp, /s_div48\[11\][^{]*\{([^}]+)\}/) === beats.map((x) => Math.round(x)).join(), 'note lengths are what they say');
   ok(fxText({ type: 7 }, 0, 0, 30) === 'Minor' && fxText({ type: 7 }, 0, 1, 80) === '1/16' && fxSnap({ type: 6 }, 2, 1, 57) === 60 && fxText({ type: 6 }, 2, 1, 60) === 'L-R' && fxText({ type: 7 }, 0, 2, 30) === '30', 'patterns and speeds as names'); }
@@ -41,7 +41,7 @@ await g.fxSet(3, 0, 1); await g.fxSet(3, 1, 2); await g.fxSet(3, 3, 11); await g
 ok(same((await g.fxGet())[3], { on: true, type: 2, p: [1000, 11, 12] }) && (await g.status()).presetDirty, 'FXSET: on, type, p0, p1, p2 arrive, preset counts as modified');
 rxLog.length = 0; await g.fxPut(5, REC); ok(rxLog[0].length === 32 && rxLog[0].slice(0, 2).join() === '26,5', 'FXPUT: 1A, preset, 30 bytes'); ok(same(await g.fxGet(5), REC), 'FXPUT -> FXGET of a stored preset');
 rxLog.length = 0; let all = true;
-for (const a of [[0, 0, 2], [0, 1, 12], [2, 1, 7], [0, 2, 101], [3, 2, 19], [3, 2, 1001], [3, 3, 101], [5, 0, 1], [0, 5, 1], [0, 2, -1], [0, 2, 0.5]]) all &&= await rejects(() => g.fxSet(...a));
+for (const a of [[0, 0, 2], [0, 1, 18], [2, 1, 11], [0, 2, 101], [3, 2, 19], [3, 2, 1001], [3, 3, 101], [5, 0, 1], [0, 5, 1], [0, 2, -1], [0, 2, 0.5]]) all &&= await rejects(() => g.fxSet(...a));
 ok(all, 'FXSET out of range refused'); all = await rejects(() => g.fxPut(32, REC)) && await rejects(() => g.fxPut(0, REC.slice(1))) && await rejects(() => g.fxGet(32)) && await rejects(() => g.loop(6)) && await rejects(() => g.loop(LOOP.LEVEL, 101)) && await rejects(() => g.loop(LOOP.LEVEL, -1));
 ok(all && !rxLog.length, 'FXPUT, FXGET, LOOP out of range refused, nothing sent');
 // the device refuses too: a bad field refuses the whole record
@@ -49,9 +49,12 @@ const badRec = fxEncode(REC); badRec[4] = 101; let a = await g.request(0x1a, [5,
 a = await g.request(0x19, [3, 2, 0, 19]); ok(a[5] === 1, 'simulator: FXSET 19 ms -> status 1');
 
 // ---- pedal with DSP firmware v0.10: the new effects are kept away from it ----
-{ cfg.fxAvail = 1; const h = await fresh(), rec = fxDefaults(); rec[0] = { on: true, type: 7, p: [30, 80, 50] }; rec[3].on = true; ok(h.hasFx && !h.fx11 && await rejects(() => h.fxSet(0, 1, 7)), 'v0.10: arpeggio refused with a reason');
-  const p = { ...(await h.presetRead(14)), fx: rec }; ok(await h.presetWrite(14, p) === true && same((await h.presetRead(14)).fx, fxForOld(rec)) && fxForOld(rec)[3].on && !fxForOld(rec)[0].on, 'preset with an arpeggio: written without it, and the caller is told');
-  cfg.fxAvail = 2; g = await fresh(); ok(g.fx11 && await g.presetWrite(14, p) === false && same((await g.presetRead(14)).fx, rec), 'v0.11: written completely'); await g.presetWrite(14, { ...p, fx: fxDefaults() }); }
+{ cfg.fxAvail = 1; const h = await fresh(), rec = fxDefaults(); rec[0] = { on: true, type: 7, p: [30, 80, 50] }; rec[3].on = true; ok(h.hasFx && h.fxAvail === 1 && await rejects(() => h.fxSet(0, 1, 7)), 'v0.10: arpeggio refused with a reason');
+  const p = { ...(await h.presetRead(14)), fx: rec }; ok(await h.presetWrite(14, p) === true && same((await h.presetRead(14)).fx, fxForOld(rec, 1)) && fxForOld(rec, 1)[3].on && !fxForOld(rec, 1)[0].on, 'preset with an arpeggio: written without it, and the caller is told');
+  cfg.fxAvail = 2; g = await fresh(); ok(g.fxAvail === 2 && await g.settings().then((x) => x.hiss === null) && await rejects(() => g.fxSet(0, 1, 12)) && await g.presetWrite(14, p) === false && same((await g.presetRead(14)).fx, rec), 'v0.11: written completely'); await g.presetWrite(14, { ...p, fx: fxDefaults() });
+  cfg.fxAvail = 3; g = await fresh(); await g.fxSet(0, 1, 12); ok(g.fxAvail === 3 && (await g.fxGet())[0].type === 12, 'v0.15: harmony'); await g.fxSet(0, 1, 0); await g.presetSelect(0);
+  await g.setSetting(SET.HISS, 70); await g.setSetting(SET.HISS_THR, 4); ok(same((await g.settings()).hiss, { strength: 70, threshold: -5 }) && await rejects(() => g.setSetting(SET.HISS, 101)), 'hiss filter: strength and threshold'); await g.setSetting(SET.HISS, 50); await g.setSetting(SET.HISS_THR, 9);
+  let st = 0; for (const n of [11, 24]) for (let i = 0; i < n; i++) if (fxIndex(fxStep(i, n), n) !== i) st++; ok(!st && fxText({ type: 12 }, 0, 1, 83) === 'Am' && fxText({ type: 12 }, 0, 0, 50) === '3rd +', 'keys and intervals: every step arrives'); }
 
 // ---- presets carry effects ----
 await g.presetSelect(5); ok(same(await g.fxGet(), REC) && !(await g.status()).presetDirty, 'preset select loads the effects');

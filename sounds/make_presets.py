@@ -6,11 +6,16 @@ OPEN, CHIME, VINT, MODERN, BASS410, FLAT = range(6)
 TWIN, MAGNA, AC15, SHIRLEY, JCM, SPLAWN, E5152, P6505, DUG = range(9)                                          # sounds/real/amps
 C_COMBO, C_OPEN, C_1960, C_JCM, C_MESA, C_EX, C_BASS, C_TWIN, C_MF, C_CUSTOM, C_TRACE, C_FLAT = range(12)                                        # sounds/real/cabs
 DEF = dict(fx=(0, (50, 50, 50)), drive=(0, (40, 50, 50)), mod=(0, (30, 50, 50)), delay=(0, (400, 30, 30)), reverb=(0, (40, 50, 25)))
-COMP, BOOST, WAH, FOOT, WHAMMY, LEAD, SBASS, ARP, PARP, OCT, SWELL, CRUSH = range(12); OD, DIST, FUZZ = range(3); CHORUS, FLANGER, PHASER, TREM, ROTARY, RING, SLICER = range(7)
-DIGI, ANALOG, PING, REV = range(4); ROOM, HALL, PLATE, SHIM = range(4)
+COMP, BOOST, WAH, FOOT, WHAMMY, LEAD, SBASS, ARP, PARP, OCT, SWELL, CRUSH, HARM, PAD, SYNC, DUO, ORGAN, TALK = range(18); OD, DIST, FUZZ, OCTFUZZ, METAL = range(5)
+CHORUS, FLANGER, PHASER, TREM, ROTARY, RING, SLICER, VIBRATO, PAN, DETUNE, STEP = range(11)
+DIGI, ANALOG, PING, REV, TAPE, DUAL = range(6); ROOM, HALL, PLATE, SHIM, ABYSS, GATED = range(6)
 # named values: arpeggio pattern, note length, slicer pattern
 OCTS, FIFTHS, MAJ, MIN, ROLL, SUS, MAJ7, MIN7, DIM, PENTA, ARCADE = range(0, 101, 10); N2, N4D, N4, N8D, N4T, N8, N16D, N8T, N16, N16T, N32 = range(0, 101, 10)
 PULSE, OFFBEAT, GALLOP, TRES, SAMBA, BOSSA, LR, LLRR, WEAVE, ANSWER, CHAOS = range(0, 101, 10)
+# harmony: interval in steps of the scale, vowel pairs of the talk box, and the 24 keys
+OCT_, SIXTH_, FIFTH_, FOURTH_, THIRD_, THIRD, FOURTH, FIFTH, SIXTH, OCTAVE, TRIAD = range(0, 101, 10); OA, UA, AE, AI, EI, OE, UI, IA, AO, AU, IU = range(0, 101, 10)
+KEYS = 'C Cm C# C#m D Dm Eb Ebm E Em F Fm F# F#m G Gm Ab G#m A Am Bb Bbm B Bm'.split()
+def key(k): return (KEYS.index(k) * 100 + 11) // 23
 
 
 def preset(name, model=None, cab=FLAT, amp=(50, 50, 50, 50, 50, 80), gate=None, cab_r=None, **fx):
@@ -131,6 +136,82 @@ def synth_bank(flat):
     ]
 
 
+# Harmonies, octaves and synths for DSP firmware v0.15. LEVELS: master that makes them equally loud (render.py --bank --set).
+# Harmonies need the key that is played: change "Key" in the effect to yours. Gates are low: since v0.14 the input is quiet, and the hiss filter does not need the gate.
+LEVELS = {'Twin Horizons': 60, 'Sixth Sense': 67, 'Fifth Column': 73, 'Velvet Choir': 84, 'Campfire Duo': 69, 'Glass Mandolin': 75, 'Basement Giant': 65, 'Iron Octaves': 67, 'Octane Fuzz': 63, 'Metal Shop': 84, 'Mirror Lake': 94, 'Tape Garden': 62, 'Drift Blues': 54, 'Under The Ice': 58, 'Eighties Tower': 68, 'Gated Thunder': 62, 'Panorama Surf': 85, 'Talking Plexi': 69, 'Step Ladder': 51, 'Chapel Organ': 99, 'Pad Under Glass': 98, 'Sync Or Swim': 60, 'Duo Brass': 80, 'Whale Bass': 67, 'Thirds In Em': 100, 'Sixths In Am': 99, 'Triads In G': 99, 'Octave Shadow': 100, 'Sub Marine': 90, 'Octave Ladder': 93, 'Fuzz Pyramid': 99, 'Velvet Sky': 98, 'Cathedral Pad': 98, 'Slow Sunrise': 98, 'Pad Sequencer': 87, 'Razor Sync': 100, 'Turbo Lead': 99, 'Duet In Am': 95, 'Fifth Engine': 98, 'Brass Section': 94, 'Bass Brothers': 94, 'Sunday Organ': 99, 'Midnight Organ': 99, 'Rock Organ': 98, 'Talk To Me': 99, 'Robot Vowels': 99, 'Yoi Yoi': 99, 'Step Machine': 88, 'Acid Steps': 100, 'Chiptune Steps': 91, 'Deep Trench': 65, 'Gate Crash': 100, 'Tape Drift': 93, 'Wide Load': 100, 'Seasick Sailor': 97, 'Orbit': 100}
+
+
+def harmony_amps():
+    """with amp and cab"""
+    def a(name, model, cab, tone, **k): return preset(name, model, cab, (*tone, LEVELS.get(name, 60)), **(dict(gate=(25, 70, 40)) | k))
+    hot = (38, 32, 62)
+    return [
+        a('Twin Horizons', SPLAWN, C_JCM, (46, 50, 53, 58, 54), gate=hot, fx=(HARM, (THIRD, key('Em'), 50)), delay=(ANALOG, (420, 30, 22)), reverb=(PLATE, (48, 48, 22))),
+        a('Sixth Sense', JCM, C_1960, (44, 50, 53, 52, 50), gate=hot, fx=(HARM, (SIXTH, key('Am'), 48)), delay=(TAPE, (380, 30, 24)), reverb=(PLATE, (45, 48, 20))),
+        a('Fifth Column', E5152, C_MESA, (44, 52, 52, 50, 50), gate=(44, 18, 75), fx=(HARM, (FIFTH_, key('Em'), 55)), reverb=(ROOM, (25, 45, 10))),
+        a('Velvet Choir', TWIN, C_COMBO, (46, 56, 55, 34, 42), fx=(HARM, (TRIAD, key('G'), 44)), mod=(DETUNE, (30, 40, 45)), delay=(DUAL, (480, 30, 22)), reverb=(HALL, (72, 48, 36))),
+        a('Campfire Duo', MAGNA, C_OPEN, (42, 50, 52, 46, 46), fx=(HARM, (THIRD_, key('C'), 42)), reverb=(ROOM, (42, 50, 22))),
+        a('Glass Mandolin', AC15, C_COMBO, (44, 44, 50, 52, 54), fx=(HARM, (OCTAVE, key('G'), 50)), mod=(DETUNE, (45, 20, 50)), reverb=(PLATE, (45, 62, 26))),
+        a('Basement Giant', SHIRLEY, C_MF, (48, 50, 50, 50, 48), gate=hot, fx=(OCT, (85, 0, 50)), drive=(FUZZ, (55, 42, 46)), reverb=(ROOM, (28, 42, 12))),
+        a('Iron Octaves', P6505, C_EX, (44, 46, 52, 52, 50), gate=(46, 16, 78), fx=(OCT, (60, 0, 52))),
+        a('Octane Fuzz', SHIRLEY, C_1960, (42, 52, 50, 48, 46), gate=hot, drive=(OCTFUZZ, (62, 46, 48)), delay=(TAPE, (330, 25, 20)), reverb=(ROOM, (34, 45, 16))),
+        a('Metal Shop', TWIN, C_MESA, (40, 54, 52, 44, 46), gate=(44, 18, 78), drive=(METAL, (62, 50, 60)), reverb=(ROOM, (22, 45, 10))),
+        a('Mirror Lake', TWIN, C_COMBO, (46, 56, 55, 32, 42), cab_r=C_OPEN, fx=(COMP, (45, 35, 50)), mod=(DETUNE, (35, 45, 50)), delay=(DUAL, (560, 42, 32)), reverb=(HALL, (78, 50, 38))),
+        a('Tape Garden', MAGNA, C_COMBO, (48, 50, 52, 50, 48), mod=(VIBRATO, (22, 22, 100)), delay=(TAPE, (440, 48, 34)), reverb=(PLATE, (48, 46, 22))),
+        a('Drift Blues', MAGNA, C_OPEN, (54, 50, 53, 56, 52), drive=(OD, (26, 52, 54)), mod=(VIBRATO, (42, 30, 100)), delay=(TAPE, (360, 26, 20)), reverb=(PLATE, (42, 48, 20))),
+        a('Under The Ice', AC15, C_OPEN, (44, 52, 52, 42, 44), fx=(COMP, (50, 30, 50)), delay=(TAPE, (620, 45, 30)), reverb=(ABYSS, (78, 70, 46))),
+        a('Eighties Tower', SPLAWN, C_JCM, (44, 50, 50, 58, 56), cab_r=C_1960, gate=hot, mod=(DETUNE, (40, 50, 48)), delay=(DUAL, (400, 30, 24)), reverb=(PLATE, (55, 52, 24))),
+        a('Gated Thunder', JCM, C_MF, (48, 52, 50, 50, 50), gate=hot, reverb=(GATED, (55, 52, 42))),
+        a('Panorama Surf', TWIN, C_TWIN, (50, 58, 57, 30, 40), cab_r=C_COMBO, mod=(PAN, (36, 70, 100)), reverb=(PLATE, (62, 68, 38))),
+        a('Talking Plexi', JCM, C_1960, (46, 48, 54, 50, 50), gate=hot, fx=(TALK, (OA, 55, 52)), delay=(DIGI, (360, 22, 16)), reverb=(PLATE, (40, 48, 16))),
+        a('Step Ladder', SHIRLEY, C_JCM, (48, 48, 50, 50, 50), gate=hot, mod=(STEP, (N16, 55, 85)), delay=(DIGI, (450, 28, 20)), reverb=(ROOM, (30, 48, 14))),
+        a('Chapel Organ', TWIN, C_TWIN, (44, 54, 55, 36, 42), fx=(ORGAN, (62, 30, 66)), mod=(ROTARY, (26, 65, 100)), reverb=(HALL, (62, 45, 28))),
+        a('Pad Under Glass', TWIN, C_COMBO, (42, 54, 54, 36, 42), cab_r=C_OPEN, fx=(PAD, (55, 45, 78)), mod=(CHORUS, (18, 40, 40)), reverb=(HALL, (80, 46, 38))),
+        a('Sync Or Swim', AC15, C_COMBO, (46, 50, 52, 46, 46), fx=(SYNC, (45, 60, 52)), delay=(DUAL, (420, 34, 26)), reverb=(PLATE, (46, 50, 20))),
+        a('Duo Brass', MAGNA, C_OPEN, (46, 50, 52, 50, 48), fx=(DUO, (THIRD, key('Am'), 52)), mod=(CHORUS, (24, 42, 40)), reverb=(PLATE, (52, 48, 26))),
+        a('Whale Bass', DUG, C_BASS, (48, 52, 50, 50, 48), gate=(30, 40, 50), fx=(OCT, (55, 0, 54)), mod=(DETUNE, (25, 25, 35))),
+    ]
+
+
+def harmony_effects(flat):
+    """no amp, no cab: for a real amp, headphones or a recorder"""
+    def s(name, **fx): return preset(name, cab=flat, gate=(25, 70, 40), **fx) | dict(amp=[50] * 5 + [LEVELS.get(name, 100)])
+    return [
+        s('Thirds In Em', fx=(HARM, (THIRD, key('Em'), 50))),
+        s('Sixths In Am', fx=(HARM, (SIXTH, key('Am'), 50)), reverb=(ROOM, (34, 52, 18))),
+        s('Triads In G', fx=(HARM, (TRIAD, key('G'), 50)), reverb=(PLATE, (45, 52, 22))),
+        s('Octave Shadow', fx=(HARM, (OCT_, key('Em'), 65)), delay=(TAPE, (360, 28, 22))),
+        s('Sub Marine', fx=(OCT, (95, 0, 50)), reverb=(ABYSS, (55, 55, 26))),
+        s('Octave Ladder', fx=(OCT, (65, 70, 50)), reverb=(ROOM, (30, 52, 14))),
+        s('Fuzz Pyramid', fx=(OCT, (70, 0, 50)), drive=(OCTFUZZ, (70, 45, 72)), reverb=(ROOM, (30, 45, 14))),
+        s('Velvet Sky', fx=(PAD, (48, 55, 80)), mod=(CHORUS, (14, 42, 42)), reverb=(HALL, (82, 48, 42))),
+        s('Cathedral Pad', fx=(PAD, (62, 70, 60)), delay=(DUAL, (700, 42, 28)), reverb=(ABYSS, (88, 65, 52))),
+        s('Slow Sunrise', fx=(PAD, (78, 90, 77)), mod=(PHASER, (8, 55, 45)), reverb=(SHIM, (85, 60, 48))),
+        s('Pad Sequencer', fx=(PAD, (85, 20, 60)), mod=(STEP, (N16, 50, 100)), delay=(DUAL, (450, 40, 30)), reverb=(PLATE, (55, 52, 26))),
+        s('Razor Sync', fx=(SYNC, (55, 75, 54)), delay=(DIGI, (380, 28, 22)), reverb=(PLATE, (42, 55, 18))),
+        s('Turbo Lead', fx=(SYNC, (30, 40, 54)), drive=(OD, (35, 55, 63)), mod=(DETUNE, (45, 30, 48)), delay=(DUAL, (420, 38, 28)), reverb=(HALL, (55, 50, 22))),
+        s('Duet In Am', fx=(DUO, (THIRD, key('Am'), 66)), delay=(TAPE, (400, 32, 24)), reverb=(PLATE, (48, 50, 22))),
+        s('Fifth Engine', fx=(DUO, (FIFTH, key('Em'), 54)), drive=(DIST, (20, 55, 77)), mod=(FLANGER, (10, 55, 40)), reverb=(ROOM, (32, 48, 16))),
+        s('Brass Section', fx=(DUO, (TRIAD, key('C'), 75)), mod=(CHORUS, (26, 40, 38)), reverb=(PLATE, (50, 46, 26))),
+        s('Bass Brothers', fx=(DUO, (OCT_, key('Em'), 56)), mod=(STEP, (N8, 60, 60))),
+        s('Sunday Organ', fx=(ORGAN, (70, 15, 70)), mod=(ROTARY, (24, 65, 100)), reverb=(HALL, (60, 46, 28))),
+        s('Midnight Organ', fx=(ORGAN, (25, 75, 72)), mod=(VIBRATO, (55, 20, 100)), reverb=(ROOM, (42, 42, 22))),
+        s('Rock Organ', fx=(ORGAN, (90, 45, 52)), drive=(OD, (55, 50, 58)), mod=(ROTARY, (76, 75, 100)), reverb=(PLATE, (42, 50, 18))),
+        s('Talk To Me', fx=(TALK, (UA, 58, 67)), delay=(DIGI, (320, 20, 14))),
+        s('Robot Vowels', fx=(TALK, (AI, 62, 54)), drive=(DIST, (30, 52, 72)), mod=(SLICER, (N8, GALLOP, 85)), reverb=(ROOM, (30, 50, 14))),
+        s('Yoi Yoi', fx=(TALK, (OE, 70, 70)), mod=(FLANGER, (22, 45, 35)), delay=(DUAL, (300, 30, 22))),
+        s('Step Machine', drive=(DIST, (35, 55, 50)), mod=(STEP, (N16, 70, 100)), delay=(DIGI, (300, 30, 22))),
+        s('Acid Steps', fx=(SBASS, (70, 60, 58)), mod=(STEP, (N16, 80, 90)), delay=(DUAL, (450, 30, 22)), reverb=(ROOM, (28, 50, 12))),
+        s('Chiptune Steps', fx=(CRUSH, (40, 65, 52)), mod=(STEP, (N16T, 45, 80)), delay=(DIGI, (225, 30, 22))),
+        s('Deep Trench', fx=(SWELL, (30, 60, 60)), delay=(TAPE, (760, 50, 36)), reverb=(ABYSS, (95, 90, 62))),
+        s('Gate Crash', drive=(METAL, (55, 50, 66)), reverb=(GATED, (45, 55, 50))),
+        s('Tape Drift', mod=(VIBRATO, (18, 45, 100)), delay=(TAPE, (520, 55, 38)), reverb=(PLATE, (55, 42, 24))),
+        s('Wide Load', fx=(BOOST, (0, 50, 61)), mod=(DETUNE, (45, 45, 52)), delay=(DUAL, (360, 20, 22)), reverb=(PLATE, (38, 55, 16))),
+        s('Seasick Sailor', mod=(VIBRATO, (35, 85, 100)), reverb=(HALL, (55, 48, 26))),
+        s('Orbit', fx=(COMP, (45, 40, 50)), mod=(PAN, (22, 95, 100)), delay=(DUAL, (620, 48, 36)), reverb=(SHIM, (70, 45, 36))),
+    ]
+
+
 def quiet(p):
     """Gate for the real pedal: its input idles at -40 .. -37 dBFS (measured), behind the hiss filter at -57 .. -51, so every gate opens at -47 dBFS (55) and closes 3 dB lower. Needs DSP firmware 0.7: the filter runs with the gate. Presets without a gate of their own get a slow, shallow one."""
     p['gate'] = [55, *(p['gate'][1:] if p['nsOn'] else (80, 35))]; p['nsOn'] = True
@@ -139,5 +220,6 @@ def quiet(p):
 
 if __name__ == '__main__':
     amp, fx = (REAL, effects_only(C_FLAT)) if '--real' in sys.argv else (AMP, effects_only(FLAT)); amp, fx = ([quiet(p) for p in l] if '--real' in sys.argv else l for l in (amp, fx)); syn = [quiet(p) for p in synth_bank(C_FLAT if '--real' in sys.argv else FLAT)]; os.makedirs(sys.argv[1], exist_ok=True)
-    for f, p in (('presets-all.json', amp + fx[:12]), ('presets-effects-only.json', fx), ('presets-synth-bank.json', syn)):
+    new = [('presets-harmony-amps.json', harmony_amps()), ('presets-harmony-synths.json', harmony_effects(C_FLAT))] if '--real' in sys.argv else []
+    for f, p in (('presets-all.json', amp + fx[:12]), ('presets-effects-only.json', fx), ('presets-synth-bank.json', syn), *new):
         json.dump(dict(format='OpenGE150-presets', version=2, presets=p), open(os.path.join(sys.argv[1], f), 'w'), indent=1); print(f, len(p))

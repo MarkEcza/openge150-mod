@@ -163,6 +163,7 @@ function showOnPedal() {
 // ---------- Device settings, tuner ----------
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 let tunerOn = false, pollTick = 0, readAll = false;
+const showHiss = () => { const s = +$('hiss').value, t = +$('hissThr').value; $('hissV').textContent = s ? `${s} %` : 'off'; $('hissThrV').textContent = `${t > 0 ? '+' : ''}${t} dB`; };
 const showInLevel = () => { const v = +$('inLevel').value, t = `${v > 0 ? '+' : ''}${v} dB`; $('inLevelV').textContent = $('inLevelEcho').textContent = t; $('nInV').textContent = v ? `Level ${t}` : 'Guitar'; };
 function showTunerState(on) {
   tunerOn = on;
@@ -178,6 +179,8 @@ function showSettings(g) {
   $('inLevel').disabled = g.inputLevel === null;
   if (g.inputLevel === null) $('inLevelV').textContent = $('inLevelEcho').textContent = 'needs UI firmware v0.24';
   else if (!fresh('inLevel')) { $('inLevel').value = String(g.inputLevel); showInLevel(); }
+  for (const id of ['hiss', 'hissThr']) $(id).disabled = !g.hiss;
+  if (!g.hiss) $('hissV').textContent = $('hissThrV').textContent = 'needs an update'; else { if (!fresh('hiss')) $('hiss').value = String(g.hiss.strength); if (!fresh('hissThr')) $('hissThr').value = String(g.hiss.threshold); showHiss(); }
   if (st) showChain(st);
   showTunerState(g.view === 2);
   showFeatures();
@@ -333,7 +336,7 @@ const DEMO_AMPS = ['Twin Clean', 'Magna Warm', 'AC15 Chime', 'Shirley Crunch', '
 const DEMO_CABS = ['combo-1x12', 'open-2x12', '1960vb-4x12', 'jcm800-4x12', 'mesa-4x12', 'ex412-4x12', 'bass-abm', 'twin-2x12', 'mf280b-4x12', 'custom-4x12', 'bass-trace', 'flat-no-cab'];
 async function startDemo() {
   const sim = await import('./sim.js');
-  demo = true; sim.simSetup({ version: [0, 29], models: DEMO_AMPS, irs: DEMO_CABS }); $('demoBanner').hidden = false; log('demo mode: simulated device');
+  demo = true; sim.simSetup({ version: [0, 30], models: DEMO_AMPS, irs: DEMO_CABS }); $('demoBanner').hidden = false; log('demo mode: simulated device');
   await connect(sim.simAccess()); installer.refresh();
 }
 
@@ -518,12 +521,12 @@ $('undo').onclick = () => stepBack(false); $('redo').onclick = () => stepBack(tr
 $('surprise').onclick = () => {
   if (applying || !st) return;
   if (!dev.hasFx) return toast('This needs a pedal with effects (DSP firmware v0.5).');
-  return useSound({ ...sound(), fx: surprise(dev.fx11) });
+  return useSound({ ...sound(), fx: surprise(dev.fxAvail) });
 };
 
 // ---------- Sound library: play a sound without storing it ----------
 const endTry = () => { trying = null; $('tryBar').hidden = true; for (const li of $('libList').children) li.classList.remove('cur'); };
-const LIB = [['presets-synth-bank.json', 'Synths, arpeggios and textures'], ['presets-all.json', 'Amps'], ['presets-effects-only.json', 'Effects only, for a real amp']];
+const LIB = [['presets-harmony-synths.json', 'Harmonies, octaves and synths, effects only'], ['presets-harmony-amps.json', 'Harmonies, octaves and synths with an amp'], ['presets-synth-bank.json', 'Synths, arpeggios and textures'], ['presets-all.json', 'Amps'], ['presets-effects-only.json', 'Effects only, for a real amp']];
 async function loadLibrary() {
   if (library) return;
   $('libList').replaceChildren(mk('li', 'Reading the library \u2026', 'empty'));
@@ -543,7 +546,7 @@ function renderLibrary() {
 }
 async function trySound(p, li) {
   if (applying || !st) return;
-  const now = sound(), before = trying?.before ?? now, { sound: next, missing } = fitSound(p, { nAmp: names.models.length, nCab: names.irs.length, hasFx: dev.hasFx, fx11: dev.fx11 });
+  const now = sound(), before = trying?.before ?? now, { sound: next, missing } = fitSound(p, { nAmp: names.models.length, nCab: names.irs.length, hasFx: dev.hasFx, fxAvail: dev.fxAvail });
   if (!now.fx) next.fx = null;
   endTry(); trying = { before, name: p.name }; li.classList.add('cur'); $('tryName').textContent = p.name; $('tryBar').hidden = false;
   if (missing.length) toast(`"${p.name}" plays without ${missing.join(' and ')}: this pedal does not have that yet.`);
@@ -646,6 +649,8 @@ for (let i = 0; i < 17; i++) $('midiCh').append(new Option(i === 16 ? 'Omni (all
 const bindSetting = (id, key, conv = (v) => +v) => $(id).addEventListener('change', () => { touch(id); dev.setSetting(key, conv($(id).type === 'checkbox' ? ($(id).checked ? 1 : 0) : $(id).value)).catch(fail); });
 bindSetting('cabR', SET.CAB_R); bindSetting('pedalTgt', SET.PEDAL_TARGET); bindSetting('midiCh', SET.MIDI_CH);
 bindSetting('midiSend', SET.MIDI_SEND); bindSetting('midiRecv', SET.MIDI_RECV); bindSetting('midiCc', SET.MIDI_CC); bindSetting('bigDisplay', SET.BIG_DISPLAY);
+bindSetting('hiss', SET.HISS); bindSetting('hissThr', SET.HISS_THR, (v) => +v + 9);
+for (const id of ['hiss', 'hissThr']) $(id).addEventListener('input', () => { touch(id); showHiss(); });
 $('inLevel').addEventListener('input', () => { touch('inLevel'); showInLevel(); });
 bindSetting('inLevel', SET.INPUT_LEVEL, (v) => +v + 20);
 $('tunBtn').onclick = () => setTuner(!tunerOn); $('tunerBarStop').onclick = () => setTuner(false);

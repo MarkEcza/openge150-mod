@@ -39,6 +39,24 @@ An amber preset number means: changed, not stored yet. The chips PED, DRUM and L
 **Foot Wah** and **Whammy** (types of FX) are played with the expression pedal. While one of them is on, the pedal does nothing else, and
 the lines Pedal and Pedal controls in the settings show it. The interval of the whammy moves one step per click of the top knob.
 
+## Learn guitar (SYSTEM, first line; UI v0.30)
+The sound stays on and the pedal listens, one note at a time (needs DSP firmware v0.15; without it everything is shown but nothing is heard).
+
+| Control | Action |
+|---|---|
+| Bottom knob / press | next field / back to the list, then out |
+| Top knob | value of the field |
+| Top knob press, PLAY | open; Chords: next shape; Scales: start and stop practice; Key: next chord; Jam: drums on/off; Find the note: new note |
+| Footswitches | Chords: shape; Scales: box; Key: chord; Jam: left tap tempo, right drums on/off; Find the note: left show it, right skip |
+| RHYTHM | drums on/off, without leaving |
+| TAP | tempo of the drums |
+
+- **Chords:** 17 kinds on 12 roots, 625 shapes with fingers and notes. Each string turns green once its note was heard.
+- **Scales:** 16 scales, whole neck or box by box. Practice goes up and down the box, counts wrong notes and the time.
+- **Chords of a key:** the seven chords of a major or minor key, as triads or sevenths.
+- **Jam:** 12 progressions with the drums. It shows this chord, the next one, and a scale to solo with.
+- **Find the note:** names a note and a string. Four levels, all strings or a single one.
+
 ## Drums
 | Control | Action |
 |---|---|

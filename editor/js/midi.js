@@ -1,12 +1,12 @@
 // Verbindung zum OpenGE150 per WebMIDI-SysEx. Protokoll: siehe docs/EDITOR_PROTOCOL.md
 import { enc7, dec7, crc16, crc32 } from './codec.js';
 import { PACK_ADDR } from './pack.js';
-import { FX_BLOCKS, FX_LIVE, FX_RECORD, LOOP, fxDecode, fxDefaults, fxEncode, fxForOld, fxNew, fxProblem, fxUsed, fxValueProblem } from './effects.js';
+import { FX_BLOCKS, FX_LIVE, FX_RECORD, LOOP, fxDecode, fxDefaults, fxEncode, fxForOld, fxHas, fxNew, fxProblem, fxUsed, fxValueProblem } from './effects.js';
 
 const HDR = [0xf0, 0x7d, 0x4f, 0x47];
 export const BLK = { AMP: 2, CAB: 3, NS: 4, EQ: 5 };
 // ids of the SSET command (0x17), see docs/EDITOR_PROTOCOL.md
-export const SET = { EQ: 0, CAB_R: 1, PEDAL_TARGET: 2, MIDI_SEND: 3, MIDI_RECV: 4, MIDI_CC: 5, CAB_GLOBAL: 6, BIG_DISPLAY: 7, MIDI_CH: 8, TUNER: 9, STORE: 10, INPUT_LEVEL: 11, DRUM_ON: 12, DRUM_PATTERN: 13, DRUM_TEMPO: 14, DRUM_LEVEL: 15 };
+export const SET = { EQ: 0, CAB_R: 1, PEDAL_TARGET: 2, MIDI_SEND: 3, MIDI_RECV: 4, MIDI_CC: 5, CAB_GLOBAL: 6, BIG_DISPLAY: 7, MIDI_CH: 8, TUNER: 9, STORE: 10, INPUT_LEVEL: 11, DRUM_ON: 12, DRUM_PATTERN: 13, DRUM_TEMPO: 14, DRUM_LEVEL: 15, HISS: 16, HISS_THR: 17 };
 // limits of the drum settings, see docs/DRUMS.md (the upper limit of the pattern is the count that the device reports)
 export const DRUM = { BPM_MIN: 40, BPM_MAX: 240, LEVEL_MAX: 100 };
 
@@ -21,7 +21,7 @@ const dbOf = (v) => (v * 60) / 127 - 60;
 export class Ge150 {
   constructor() { this.input = this.output = null; this.chain = Promise.resolve(); this.waiter = null; this.buf = []; this.stale = false; this.access = null; this.onDisconnect = null; this._forget(); }
   /** What the device can do is unknown until ping(), settings() and probeFx() of this connection. */
-  _forget() { this.version = null; this.drums = null; this.fxProbed = false; this.fxOk = false; this.fx11 = false; }
+  _forget() { this.version = null; this.drums = null; this.fxProbed = false; this.fxOk = false; this.fxAvail = 0; }
 
   async connect(access) {
     if (!access && !midiSupported()) throw new DeviceError('This browser cannot talk to the pedal (no WebMIDI). Please use Chrome or Edge.');
@@ -128,7 +128,7 @@ export class Ge150 {
   async probeFx() {
     if (!this.canProbeFx) return this.hasFx;
     this.fxProbed = true;
-    try { const r = await this.request(0x18, [FX_LIVE], 1500); this.fxOk = r[4] === 0x58 && r.length === 7 + FX_RECORD && r[5] >= 1; this.fx11 = this.fxOk && r[5] >= 2; }        // 2: with the effects of DSP firmware v0.11
+    try { const r = await this.request(0x18, [FX_LIVE], 1500); this.fxOk = r[4] === 0x58 && r.length === 7 + FX_RECORD && r[5] >= 1; this.fxAvail = this.fxOk ? r[5] : 0; }        // 2: with the effects of DSP firmware v0.11, 3: of v0.15
     catch (e) { if (!(e instanceof DeviceError)) throw e; }
     return this.hasFx;
   }
@@ -145,7 +145,7 @@ export class Ge150 {
   async fxSet(block, par, value) {
     this._needFx();
     const bad = fxValueProblem(block, par, value); if (bad) throw new DeviceError(bad);
-    if (par === 1 && !this.fx11 && FX_BLOCKS[block].types[value].v11) throw new DeviceError(`${FX_BLOCKS[block].types[value].name} needs newer firmware on the pedal. Update it under Install & restore.`);
+    if (par === 1 && !fxHas(block, value, this.fxAvail)) throw new DeviceError(`${FX_BLOCKS[block].types[value].name} needs newer firmware on the pedal. Update it under Install & restore.`);
     const r = await this.request(0x19, [block, par, value >> 7, value & 0x7f], 1000);
     if (r[4] !== 0x59 || r[5] !== 0) throw new DeviceError('The device does not accept this effect setting');
   }
@@ -163,8 +163,8 @@ export class Ge150 {
     if (p.fx) { const bad = fxProblem(p.fx); if (bad) throw new DeviceError(bad); }
     await this.presetSet(i, p);
     if (!this.hasFx) return fxUsed(p.fx);
-    const fx = p.fx ?? fxDefaults(), old = !this.fx11 && fxNew(fx);
-    await this.fxPut(i, this.fx11 ? fx : fxForOld(fx));
+    const fx = p.fx ?? fxDefaults(), old = fxNew(fx, this.fxAvail);
+    await this.fxPut(i, fxForOld(fx, this.fxAvail));
     return old;
   }
   /** Looper command. Returns { ok, state, pos, len (seconds), level, undo, redo }. ok = false: the pedal did not do it, the state is still valid. */
@@ -207,6 +207,7 @@ export class Ge150 {
       eqOn: !!d[0], cabR: d[1], pedalIn: !!d[2], midiSendOff: !!(d[3] & 1), midiRecvOff: !!(d[3] & 2), midiCcOff: !!(d[3] & 4), cabOff: !!(d[3] & 8), bigDisplay: !!(d[3] & 16),
       midiCh: d[4], pedalMode: !!d[5], view: d[6], nCab: d[7], tuner: d[11] ? { hz: ((d[8] << 7) | d[9]) / 10, conf: d[10] } : null,
       inputLevel: d.length > 12 ? d[12] - 20 : null,      // dB, null = firmware before GD32 v0.24
+      hiss: d.length >= 22 && d[19] ? { strength: d[20], threshold: d[21] - 9 } : null,      // filter against hiss: 0 (off) .. 100, -9 .. 9 dB; null = firmware before GD32 v0.30 / DSP v0.15
       drums: this.drums,                                  // null = firmware before GD32 v0.25
     };
     return this.lastSettings;

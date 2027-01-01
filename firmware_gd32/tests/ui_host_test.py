@@ -51,7 +51,7 @@ void *__stdcall VirtualAlloc(void *a, size_t n, unsigned long type, unsigned lon
 #include <sys/mman.h>
 #endif
 static void h_row(int r); static void h_mosi(int v); static void h_sck(int v); static void h_cs(int v);
-static int h_cuts; static void h_cut(const char *s, uint32_t w) { if (w != 111 && w != 85) { h_cuts++; printf("     cut: %s\n", s); } }   /* the three name tiles may cut */
+static int h_cuts; static void h_cut(const char *s, uint32_t w) { if (w != 109 && w != 85 && w != 83) { h_cuts++; printf("     cut: %s\n", s); } }   /* the three name tiles may cut */
 #define TEXT_CUT h_cut
 static uint32_t h_ped = 2000, h_erases; static void h_cmd(uint8_t c); static void h_data(uint8_t d); static void h_uart(uint8_t b); static int h_tick(void);
 static uint32_t h_rt(const uint8_t *q, uint32_t n, uint8_t *r, uint32_t max, uint32_t t);
@@ -84,7 +84,9 @@ static int h_tick(void) { g_ms += 5; h_dsp(); m_ms = g_ms; m_fl = 12; m_in = 80;
 static void run(uint32_t ms) { h_end = g_ms + ms; fw_loop(); }
 static void sx(int n, ...) { va_list l; va_start(l, n); static const uint8_t h[] = {0xF0, 0x7D, 'O', 'G'}; memcpy(sx_in, h, 4); for (int i = 0; i < n; i++) sx_in[4 + i] = (uint8_t)va_arg(l, int); sx_in[4 + n] = 0xF7; sx_n = 5 + n; va_end(l); run(20); }
 static int fails; static void ok(int c, const char *m) { printf("%s %s\n", c ? "ok  " : "FAIL", m); if (!c) fails++; }
-static const char *dir; static void shot(const char *n) { if (!dir) return; char p[500]; snprintf(p, sizeof p, "%s/%s.ppm", dir, n); FILE *f = fopen(p, "wb"); fprintf(f, "P6 320 240 255\n"); for (int y = 0; y < 240; y++) for (int x = 0; x < 320; x++) { uint16_t c = fb[y][x]; fputc((c >> 11) * 255 / 31, f); fputc((c >> 5 & 63) * 255 / 63, f); fputc((c & 31) * 255 / 31, f); } fclose(f); }
+static int h_edge;
+static void edge(const char *n) { for (int y = 0; y < 240; y++) for (int x = 0; x < 320; x++) if ((x < PAD || y < PAD || x >= 320 - PAD || y >= 240 - PAD) && fb[y][x] != BLACK) { printf("     %s: pixel %d,%d is under the frame of the display\n", n, x, y); h_edge++; return; } }
+static const char *dir; static void shot(const char *n) { edge(n); if (!dir) return; char p[500]; snprintf(p, sizeof p, "%s/%s.ppm", dir, n); FILE *f = fopen(p, "wb"); fprintf(f, "P6 320 240 255\n"); for (int y = 0; y < 240; y++) for (int x = 0; x < 320; x++) { uint16_t c = fb[y][x]; fputc((c >> 11) * 255 / 31, f); fputc((c >> 5 & 63) * 255 / 63, f); fputc((c & 31) * 255 / 31, f); } fclose(f); }
 #ifdef _WIN32
 static void map(uintptr_t a, size_t n, int v) { const uintptr_t b = a & ~(uintptr_t)0xFFFF; void *p = VirtualAlloc((void *)b, n + (a - b), 0x3000, 4); if (p != (void *)b) { printf("FAIL memory at %llx\n", (unsigned long long)a); exit(2); } memset((void *)a, v, n); }
 #else
@@ -105,14 +107,14 @@ int main(int c, char **v) {
     boot(); ok(ped_mode && ped_tgt && ped_val == 0, "Neustart nach SAVE: an, Ziel IN, richtiger Wert ohne Durchtreten");
     preset_select(1); ok(!ped_mode && ped_val == 4095, "Preset 2: Pedal aus, volle Lautstaerke"); preset_select(0); ok(ped_mode && ped_val == 0, "zurueck zu Preset 1: an, sofort richtiger Wert");
     sx(2, 4, 0); ok(sx_out[4] == 0x44 && sx_out[5 + 30] == 6, "PGET liefert Pedal an + Ziel IN");
-    rt_ver_ok = 1; rt_vmin = H_RT_MINOR; stm_open(); shot("4_menu"); stm_sel = 0; stm_change(1, 0); ok(!ped_mode, "Menue, erste Zeile schaltet das Pedal"); stm_close(); shot("5_hinweis"); run(2500); shot("6_wieder_aus");
-    stm_open(); stm_sel = 3; stm_change(6, 0); ok(in_trim == 6 && u_[0] == 0xFB && u_[1] == 0x89 && u_[4] == 26, "Input level +6 dB geht als FB 89 an den RT"); shot("9_input");
+    rt_ver_ok = 1; rt_vmin = H_RT_MINOR; stm_open(); shot("4_menu"); stm_sel = 1; stm_change(1, 0); ok(!ped_mode, "Menue, erste Zeile schaltet das Pedal"); stm_close(); shot("5_hinweis"); run(2500); shot("6_wieder_aus");
+    stm_open(); stm_sel = 4; stm_change(6, 0); ok(in_trim == 6 && u_[0] == 0xFB && u_[1] == 0x89 && u_[4] == 26, "Input level +6 dB geht als FB 89 an den RT"); shot("9_input");
     stm_change(100, 0); ok(in_trim == 20, "Input level oben begrenzt"); stm_change(-100, 0); ok(in_trim == -20, "Input level unten begrenzt"); stm_change(0, 1); ok(in_trim == 0, "Druck = 0 dB");
     stm_change(-7, 0); stm_close(); in_trim = 0; boot(); ok(in_trim == -7, "Input level nach Neustart erhalten"); preset_select(1); ok(in_trim == -7, "Input level gilt fuer alle Presets"); preset_select(0);
-    sx(4, 0x17, 11, 0, 41); ok(sx_out[5] == 1 && in_trim == -7, "SSET 11: 41 abgelehnt"); sx(4, 0x17, 11, 0, 23); ok(sx_out[5] == 0 && in_trim == 3, "SSET 11: +3 dB"); sx(1, 0x16); ok(sx_out[4] == 0x56 && sx_on == 25 && sx_out[17] == 23, "SGET liefert Input level");
+    sx(4, 0x17, 11, 0, 41); ok(sx_out[5] == 1 && in_trim == -7, "SSET 11: 41 abgelehnt"); sx(4, 0x17, 11, 0, 23); ok(sx_out[5] == 0 && in_trim == 3, "SSET 11: +3 dB"); sx(1, 0x16); ok(sx_out[4] == 0x56 && sx_on == 28 && sx_out[17] == 23, "SGET liefert Input level");
     ned_open(); shot("7_name"); ned_close(0); set_flags |= SF_BIG; draw_all(); shot("8_gross"); set_flags &= ~SF_BIG; draw_all();
     h_poll = 1; h_models = 2; sx(9, 0x20, 0, 0x7D, 0x13, 0, 0, 0, 0, 0); run(1000); ok(n_amp == 2, "Upload bei verbundenem Editor (Abfrage alle 100 ms): neue Modelle erscheinen");
-    h_poll = 0; ui_checks();
+    h_poll = 0; ui_checks(); ok(!h_edge, "the outer 2 pixels stay black on every screen");
     puts(fails ? "FEHLER" : "alle Tests ok"); return fails;
 }
 '''

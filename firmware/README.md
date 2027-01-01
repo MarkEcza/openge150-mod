@@ -123,6 +123,8 @@ Ebenfalls ab v0.7: 16 statt 10 Cab-Plätze (vorher blieben Cabs ab Nr. 11 stumm 
 v0.7 brauchte dafür auf dem Gerät 5 .. 9 % Last (Spitze 16 %), weil die Tabellen des Filters im Flash lagen (Daten-Cache ist aus); seit v0.8 liegen sie im DTCM.
 `python tests/check_flash_reads.py build/ge150_nam_test.elf` prüft, dass kein Audio-Code Daten aus dem Flash liest.
 
+Ab v0.15 einstellbar: `FB 90` Staerke 0..100 % (50 = wie vorher), `FB 91` Schwelle -9..+9 dB. Staerke 0 schaltet das Filter aus.
+
 ## Umschalten ohne Knacken (ab v0.9)
 
 Wechsel von Amp oder Cab: 5 ms ausblenden, in Stille übernehmen, 11 ms einblenden; nach einem neuen Amp erst, wenn er eingeschwungen ist (rund 130 ms). Echo und Hall klingen weiter. Pegel gleiten.
