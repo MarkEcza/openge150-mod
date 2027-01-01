@@ -1,0 +1,2310 @@
+{
+ "format": "OpenGE150-presets",
+ "version": 2,
+ "presets": [
+  {
+   "name": "Thirds In Em",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 12,
+     "p": [
+      50,
+      39,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Sixths In Am",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 12,
+     "p": [
+      80,
+      83,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      34,
+      52,
+      18
+     ]
+    }
+   }
+  },
+  {
+   "name": "Triads In G",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 12,
+     "p": [
+      100,
+      61,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      45,
+      52,
+      22
+     ]
+    }
+   }
+  },
+  {
+   "name": "Octave Shadow",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 12,
+     "p": [
+      0,
+      39,
+      65
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      360,
+      28,
+      22
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Sub Marine",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    90
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 9,
+     "p": [
+      95,
+      0,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 4,
+     "p": [
+      55,
+      55,
+      26
+     ]
+    }
+   }
+  },
+  {
+   "name": "Octave Ladder",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    93
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 9,
+     "p": [
+      65,
+      70,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      30,
+      52,
+      14
+     ]
+    }
+   }
+  },
+  {
+   "name": "Fuzz Pyramid",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 9,
+     "p": [
+      70,
+      0,
+      50
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 3,
+     "p": [
+      70,
+      45,
+      72
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      30,
+      45,
+      14
+     ]
+    }
+   }
+  },
+  {
+   "name": "Velvet Sky",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    98
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 13,
+     "p": [
+      48,
+      55,
+      80
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 0,
+     "p": [
+      14,
+      42,
+      42
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      82,
+      48,
+      42
+     ]
+    }
+   }
+  },
+  {
+   "name": "Cathedral Pad",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    98
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 13,
+     "p": [
+      62,
+      70,
+      60
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      700,
+      42,
+      28
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 4,
+     "p": [
+      88,
+      65,
+      52
+     ]
+    }
+   }
+  },
+  {
+   "name": "Slow Sunrise",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    98
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 13,
+     "p": [
+      78,
+      90,
+      77
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 2,
+     "p": [
+      8,
+      55,
+      45
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 3,
+     "p": [
+      85,
+      60,
+      48
+     ]
+    }
+   }
+  },
+  {
+   "name": "Pad Sequencer",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    87
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 13,
+     "p": [
+      85,
+      20,
+      60
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 10,
+     "p": [
+      80,
+      50,
+      100
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      450,
+      40,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      55,
+      52,
+      26
+     ]
+    }
+   }
+  },
+  {
+   "name": "Razor Sync",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 14,
+     "p": [
+      55,
+      75,
+      54
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 0,
+     "p": [
+      380,
+      28,
+      22
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      42,
+      55,
+      18
+     ]
+    }
+   }
+  },
+  {
+   "name": "Turbo Lead",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 14,
+     "p": [
+      30,
+      40,
+      54
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 0,
+     "p": [
+      35,
+      55,
+      63
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 9,
+     "p": [
+      45,
+      30,
+      48
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      420,
+      38,
+      28
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      55,
+      50,
+      22
+     ]
+    }
+   }
+  },
+  {
+   "name": "Duet In Am",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    95
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 15,
+     "p": [
+      50,
+      83,
+      66
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      400,
+      32,
+      24
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      48,
+      50,
+      22
+     ]
+    }
+   }
+  },
+  {
+   "name": "Fifth Engine",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    98
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 15,
+     "p": [
+      70,
+      39,
+      54
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      20,
+      55,
+      77
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 1,
+     "p": [
+      10,
+      55,
+      40
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      32,
+      48,
+      16
+     ]
+    }
+   }
+  },
+  {
+   "name": "Brass Section",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    94
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 15,
+     "p": [
+      100,
+      0,
+      75
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 0,
+     "p": [
+      26,
+      40,
+      38
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      50,
+      46,
+      26
+     ]
+    }
+   }
+  },
+  {
+   "name": "Bass Brothers",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    94
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 15,
+     "p": [
+      0,
+      39,
+      56
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 10,
+     "p": [
+      50,
+      60,
+      60
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Sunday Organ",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 16,
+     "p": [
+      70,
+      15,
+      70
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 4,
+     "p": [
+      24,
+      65,
+      100
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      60,
+      46,
+      28
+     ]
+    }
+   }
+  },
+  {
+   "name": "Midnight Organ",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 16,
+     "p": [
+      25,
+      75,
+      72
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 7,
+     "p": [
+      55,
+      20,
+      100
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      42,
+      42,
+      22
+     ]
+    }
+   }
+  },
+  {
+   "name": "Rock Organ",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    98
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 16,
+     "p": [
+      90,
+      45,
+      52
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 0,
+     "p": [
+      55,
+      50,
+      58
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 4,
+     "p": [
+      76,
+      75,
+      100
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      42,
+      50,
+      18
+     ]
+    }
+   }
+  },
+  {
+   "name": "Talk To Me",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 17,
+     "p": [
+      10,
+      58,
+      67
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 0,
+     "p": [
+      320,
+      20,
+      14
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Robot Vowels",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 17,
+     "p": [
+      30,
+      62,
+      54
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      30,
+      52,
+      72
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 6,
+     "p": [
+      50,
+      20,
+      85
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      14
+     ]
+    }
+   }
+  },
+  {
+   "name": "Yoi Yoi",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 17,
+     "p": [
+      50,
+      70,
+      70
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 1,
+     "p": [
+      22,
+      45,
+      35
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      300,
+      30,
+      22
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Step Machine",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    88
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      35,
+      55,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 10,
+     "p": [
+      80,
+      70,
+      100
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 0,
+     "p": [
+      300,
+      30,
+      22
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Acid Steps",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 6,
+     "p": [
+      70,
+      60,
+      58
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 10,
+     "p": [
+      80,
+      80,
+      90
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      450,
+      30,
+      22
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      28,
+      50,
+      12
+     ]
+    }
+   }
+  },
+  {
+   "name": "Chiptune Steps",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    91
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 11,
+     "p": [
+      40,
+      65,
+      52
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 10,
+     "p": [
+      90,
+      45,
+      80
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 0,
+     "p": [
+      225,
+      30,
+      22
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Deep Trench",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    65
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 10,
+     "p": [
+      30,
+      60,
+      60
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      760,
+      50,
+      36
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 4,
+     "p": [
+      95,
+      90,
+      62
+     ]
+    }
+   }
+  },
+  {
+   "name": "Gate Crash",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 4,
+     "p": [
+      55,
+      50,
+      66
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 5,
+     "p": [
+      45,
+      55,
+      50
+     ]
+    }
+   }
+  },
+  {
+   "name": "Tape Drift",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    93
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 7,
+     "p": [
+      18,
+      45,
+      100
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      520,
+      55,
+      38
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      55,
+      42,
+      24
+     ]
+    }
+   }
+  },
+  {
+   "name": "Wide Load",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 1,
+     "p": [
+      0,
+      50,
+      61
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 9,
+     "p": [
+      45,
+      45,
+      52
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      360,
+      20,
+      22
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      38,
+      55,
+      16
+     ]
+    }
+   }
+  },
+  {
+   "name": "Seasick Sailor",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    97
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": false,
+     "type": 0,
+     "p": [
+      50,
+      50,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 7,
+     "p": [
+      35,
+      85,
+      100
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      55,
+      48,
+      26
+     ]
+    }
+   }
+  },
+  {
+   "name": "Orbit",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 0,
+     "p": [
+      45,
+      40,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 8,
+     "p": [
+      22,
+      95,
+      100
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      620,
+      48,
+      36
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 3,
+     "p": [
+      70,
+      45,
+      36
+     ]
+    }
+   }
+  }
+ ]
+}

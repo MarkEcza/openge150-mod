@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mooer GE150 with OpenGE150 firmware: manual</title>
+<meta name="description" content="Manual for the unofficial OpenGE150 firmware on the Mooer GE150: presets, effects, drums, looper, tuner, expression pedal and settings.">
+<link rel="canonical" href="https://markecza.github.io/openge150-mod/manual.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Mooer GE150 with OpenGE150 firmware: manual">
+<meta property="og:description" content="Manual for the unofficial OpenGE150 firmware on the Mooer GE150: presets, effects, drums, looper, tuner, expression pedal and settings.">
+<meta property="og:url" content="https://markecza.github.io/openge150-mod/manual.html">
+<meta property="og:image" content="https://markecza.github.io/openge150-mod/img/editor-sound.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M0 0h16v16H0z' fill='%2315191a'/%3E%3Cpath d='M3 3h10v6H3z' fill='%23ffd21f'/%3E%3Cpath d='M3 11h4v2H3zM9 11h4v2H9z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">OpenGE150 <small>manual</small></div>
+  <div class="conn"><a href="guide.html">Installation guide</a> <a href="midi.html">MIDI list</a> <a href="./">Open the editor</a></div>
+</header>
+<main class="content"><div class="page">
+  <h1>Manual for the Mooer GE150 with OpenGE150</h1>
+  <p class="hint">For UI firmware v0.29 and DSP firmware v0.14. The editor shows which versions your pedal has.</p>
+  <div class="card">
+    <h2>Quick reference</h2>
+    <table class="midi">
+      <tr><th>Control</th><th>Action</th><th>Function</th></tr>
+      <tr><td>Left foot switch</td><td>press / hold</td><td>Previous preset of the group / tuner</td></tr>
+      <tr><td>Right foot switch</td><td>press / hold</td><td>Next preset of the group / looper</td></tr>
+      <tr><td>Both foot switches</td><td>press together</td><td>Groups of presets</td></tr>
+      <tr><td>Top knob</td><td>turn</td><td>Change the selected value</td></tr>
+      <tr><td>Top knob</td><td>press</td><td>Open the list of models or IRs, or the effect</td></tr>
+      <tr><td>Bottom knob</td><td>turn</td><td>Select a field (white frame)</td></tr>
+      <tr><td>Bottom knob</td><td>press</td><td>Switch the selected block on or off; on the other screens: back</td></tr>
+      <tr><td>MASTER knob</td><td>turn</td><td>Overall volume, for all presets</td></tr>
+      <tr><td>SAVE</td><td>press</td><td>Edit the preset name and save the preset</td></tr>
+      <tr><td>PLAY</td><td>press</td><td>Noise gate on or off</td></tr>
+      <tr><td>PLAY</td><td>hold</td><td>FX only on or off: no amp and no cab, for every preset</td></tr>
+      <tr><td>TAP</td><td>press in time</td><td>Delay time, and the tempo of the drums while they play</td></tr>
+      <tr><td>RHYTHM</td><td>press</td><td>Drums, then looper, then back</td></tr>
+      <tr><td>EXP</td><td>press</td><td>Large preset view on or off; from another screen: back</td></tr>
+      <tr><td>EXP</td><td>hold</td><td>Groups of presets</td></tr>
+      <tr><td>SYSTEM</td><td>press</td><td>Open or close the settings</td></tr>
+      <tr><td>Expression pedal</td><td>move</td><td>Foot Wah or Whammy, if the preset uses one. Otherwise volume, if switched on for this preset</td></tr>
+      <tr><td>Both foot switches</td><td>hold while switching on</td><td>Update mode, for installing firmware</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h2>The display</h2>
+    <div class="shots">
+      <figure><img src="img/main.png" width="640" height="480" alt="Main screen: large preset number and name, six dials and five effect pedals"><figcaption>Main screen</figcaption></figure>
+      <figure><img src="img/edit.png" width="640" height="480" alt="The same screen while a knob is used: the selected effect with a picture, amp and cabs, six dials and five effect pedals"><figcaption>Main screen after touching a knob</figcaption></figure>
+      <figure><img src="img/big.png" width="640" height="480" alt="Large preset number and name, below it which blocks are on"><figcaption>Large preset view (EXP)</figcaption></figure>
+    </div>
+    <ul>
+      <li><b>Top:</b> number and name of the preset. An amber number means: changed, not saved. PED, DRUM and LOOP light up while in use.</li>
+      <li><b>After touching a knob:</b> the selected field with its value and a dial or a picture of the sound, and the names of the amp model and the left and right cab IR. They disappear 4 seconds after the last touch.</li>
+      <li><b>Six dials:</b> Gain, Gate (threshold), Bass, Mid, Treble and Level (of this preset). Grey means that the block is off.</li>
+      <li><b>The five effects:</b> a coloured name is on. The small picture shows what the effect does to the sound.</li>
+      <li><b>Left and right edge:</b> input and output level. Red means too loud.</li>
+      <li><b>Bottom line:</b> it scrolls and tells you what the six buttons do on this screen, because the words printed on them no longer fit. Messages, the MASTER knob and the expression pedal cover it for a moment.</li>
+    </ul>
+  </div>
+  <div class="card" id="groups">
+    <h2>Groups of presets</h2>
+    <div class="shots">
+      <figure><img src="img/groups.png" width="640" height="480" alt="List of groups with the number of presets in each"><figcaption>The groups</figcaption></figure>
+      <figure><img src="img/group.png" width="640" height="480" alt="The presets of one group"><figcaption>The presets of one group</figcaption></figure>
+    </div>
+    <p>A group is a folder: one per song with verse, chorus and solo, or Fuzz, Covers, Synth. There is room for 96 presets in 16 groups. The foot switches only go through the presets of the group you are in.</p>
+    <ol>
+      <li>Press <b>both foot switches</b> together, or hold <b>EXP</b>.</li>
+      <li>Choose a group with the foot switches or the bottom knob.</li>
+      <li>Press <b>both foot switches</b> again to play its first preset. That way you can change songs without using your hands.</li>
+      <li>Or press PLAY or the top knob to open the group, choose a preset in it and play it the same way. Press the bottom knob to go back.</li>
+    </ol>
+    <p><b>+ New group</b> is the last line of the groups, <b>+ Save this sound here</b> the last line of a group. <b>SAVE</b> renames a group or moves a preset to another one. In the editor you can also drag presets and groups, remove them, and add whole groups from the sound library.</p>
+    <p class="hint">After the update from an older version, your 32 presets are in the group "My presets", in the same order. Groups need UI firmware 0.31.</p>
+  </div>
+  <div class="card">
+    <h2>FX only</h2>
+    <p>Hold <b>PLAY</b>, or press <b>FX only</b> in the editor: amp and cab are off for every preset, so you can play into a real amp. The display shows FX ONLY. The same again brings them back. Your presets are not changed.</p>
+  </div>
+  <div class="card">
+    <h2>Change a sound</h2>
+    <ol>
+      <li>Turn the <b>bottom knob</b> to select a field.</li>
+      <li>Turn the <b>top knob</b> to change it. Turning fast makes bigger steps.</li>
+      <li>Press the <b>bottom knob</b> to switch the block of this field:</li>
+    </ol>
+    <table class="midi">
+      <tr><th>Selected field</th><th>Press switches</th></tr>
+      <tr><td>Amp model, Gain</td><td>Amp model</td></tr>
+      <tr><td>Gate</td><td>Noise gate</td></tr>
+      <tr><td>Bass, Mid, Treble</td><td>EQ (all three together)</td></tr>
+      <tr><td>Cab left</td><td>Cab simulation, for all presets</td></tr>
+      <tr><td>Cab right</td><td>Own IR for the right side, or the same as left</td></tr>
+      <tr><td>Level</td><td>Nothing</td></tr>
+      <tr><td>FX, Drive, Mod, Delay, Reverb</td><td>This effect</td></tr>
+    </table>
+    <p>To pick a model or IR from a list, press the <b>top knob</b>. Turn it to select and press it again to load. Press the bottom knob to cancel.</p>
+    <p class="hint">While the amp and cab names are hidden, the first turn of a knob or the first press of the bottom knob only shows them and what is selected. The next one changes something.</p>
+  </div>
+  <div class="card">
+    <h2>Effects</h2>
+    <div class="shots">
+      <figure><img src="img/effect.png" width="640" height="480" alt="Arpeggio with its notes as steps and dials for pattern, speed and level"><figcaption>One effect with its picture and three dials</figcaption></figure>
+    </div>
+    <p>Select an effect and press the <b>top knob</b>. The bottom knob runs through the type and the three values of all five effects, the top knob changes them, and the picture follows. Press the top knob to switch the effect on or off, the bottom knob to go back.</p>
+    <p>The dials and pictures are the same as in the editor.</p>
+  </div>
+  <div class="card">
+    <h2>Drums and looper</h2>
+    <div class="shots">
+      <figure><img src="img/drums.png" width="640" height="480" alt="Drums with tempo, four beat lamps and the pattern as a grid"><figcaption>Drums (RHYTHM)</figcaption></figure>
+      <figure><img src="img/looper.png" width="640" height="480" alt="Looper playing a loop of four seconds"><figcaption>Looper (RHYTHM twice, or hold the right foot switch)</figcaption></figure>
+    </div>
+    <p><b>Drums:</b> right foot switch, PLAY or the top knob (press) starts and stops. Tap the left foot switch or TAP for the tempo. The bottom knob selects tempo, pattern or level. The grid shows one bar: cymbals, snare and kick from top to bottom.</p>
+    <p><b>Looper:</b> the right foot switch records, plays and overdubs. The left one stops; hold it to undo the last layer, and hold it while stopped to clear the loop. The two boxes on the display always say what each foot switch does next. Turn the top knob for the level. To leave while the loop plays on, hold the left switch and tap the right one.</p>
+    <p class="hint">Drums and looper go on when you change the preset. The loop is lost when you switch off.</p>
+  </div>
+  <div class="card">
+    <h2>Learn guitar</h2>
+    <div class="shots">
+      <figure><img src="img/chord.png" width="640" height="480" alt="C major as a chord diagram with fingers and notes"><figcaption>Chords</figcaption></figure>
+      <figure><img src="img/practice.png" width="640" height="480" alt="Minor pentatonic box on the neck, eight of 23 notes played"><figcaption>Scale practice</figcaption></figure>
+      <figure><img src="img/jam.png" width="640" height="480" alt="Blues in A with the chord to play now and the next one"><figcaption>Jam</figcaption></figure>
+      <figure><img src="img/find.png" width="640" height="480" alt="The pedal asks for E on the D string"><figcaption>Find the note</figcaption></figure>
+    </div>
+    <p>Press <b>SYSTEM</b>, then the <b>top knob</b> on <b>Learn guitar</b>. Your sound stays on while the pedal listens and shows what you play on the neck.</p>
+    <ul>
+      <li><b>Chords:</b> 17 kinds in every key, with several shapes each. Pick the strings one by one; each turns green when it is right.</li>
+      <li><b>Scales:</b> 16 scales, on the whole neck or box by box. Press the top knob to practise a box up and down; the pedal counts wrong notes and the time.</li>
+      <li><b>Chords of a key:</b> which seven chords belong together, as triads or seventh chords.</li>
+      <li><b>Jam:</b> the drums play one of 12 progressions, the display shows this chord, the next one and a scale for your solo.</li>
+      <li><b>Find the note:</b> a game to learn the neck. Left foot switch shows the answer, right skips.</li>
+    </ul>
+    <p>The bottom knob selects a field, the top knob changes it, the foot switches change shape or box. Press the bottom knob to go back.</p>
+    <p class="hint">The pedal hears one note at a time, so it checks a chord string by string. Listening needs DSP firmware 0.15.</p>
+  </div>
+  <div class="card">
+    <h2>Save a preset</h2>
+    <div class="shots">
+      <figure><img src="img/name.png" width="640" height="480" alt="Name editor with 16 characters"><figcaption>Name editor (SAVE)</figcaption></figure>
+    </div>
+    <ol>
+      <li>Press <b>SAVE</b>. The name editor opens.</li>
+      <li>Change the name if you like: the top knob selects the character, the bottom knob moves the cursor.</li>
+      <li>Press <b>SAVE</b> again, or the top knob, to save. Press the bottom knob to cancel.</li>
+    </ol>
+    <p><b>Changes are lost when you change the preset or switch off without saving.</b> There is room for 96 presets. Each one stores the model, both IRs, all knobs, the five effects, which blocks are on, and the use of the expression pedal.</p>
+  </div>
+  <div class="card">
+    <h2>Expression pedal</h2>
+    <ol>
+      <li>Press <b>SYSTEM</b>. The second line is <b>Pedal (this preset)</b>. Turn the top knob to switch it on.</li>
+      <li><b>Pedal controls</b> selects what it changes: <b>Output</b> is a volume pedal, <b>Input</b> changes the level before the amp and therefore the distortion.</li>
+      <li>Press SYSTEM to close the settings and move the pedal once through its full range. The device learns the range and remembers it.</li>
+      <li>Press <b>SAVE</b> twice to keep the pedal in this preset.</li>
+    </ol>
+    <p><b>Foot Wah and Whammy</b> are types of the FX block. While one of them is on, the pedal always controls it and does not change the volume. Foot Wah sweeps from low (heel) to high (toe); Range sets how high. Whammy passes the guitar unchanged at the heel and bends it to the chosen interval at the toe, from two octaves down (−24 semitones) to two octaves up (+24). It works best with single notes and power chords; full chords can sound rough.</p>
+    <p><b>Synth Lead, Synth Bass and Arpeggio</b> replace your guitar with a synthesiser that follows the note you play, bends included. Play one note at a time; chords confuse them. <b>Pitch Arp</b> does the same with your real guitar sound. Pattern sets the notes, Speed their length, and the tempo is the one of the drums, even while the drums are off. With the drums running, the steps stay on their beat.</p>
+    <p><b>Octaver</b> adds an octave below and above, <b>Swell</b> fades every note in, <b>Bit Crush</b> makes it sound like an old computer. New in the other blocks: Rotary, Ring Mod and Slicer (Mod), Reverse (Delay) and Shimmer (Reverb). These need UI firmware 0.26 and DSP firmware 0.11.</p>
+    <p><b>Harmony</b> adds a second guitar that stays in your key: set <b>Key</b> to the key you play in and <b>Interval</b> to the distance, or 3rd+5th for two voices. <b>Duo Synth</b> does the same as a synthesiser. <b>Synth Pad</b>, <b>Sync Lead</b> and <b>Organ</b> follow single notes; <b>Talk Box</b> makes the guitar speak, harder picking moves the vowel. Also new: Octave Fuzz and Metal (Drive), Vibrato, Auto Pan, Detune and Step Filter (Mod), Tape and Dual (Delay), Abyss and Gated (Reverb). These need UI firmware 0.30 and DSP firmware 0.15.</p>
+    <p class="hint">If the range is wrong, use "Recalibrate pedal" in the settings: select it, press the top knob and move the pedal through its full range again.</p>
+  </div>
+  <div class="card">
+    <h2>Tuner</h2>
+    <p>Hold the <b>left foot switch</b> for about a second. The output is muted while the tuner is on. Any key, knob or foot switch ends it.</p>
+    <div class="shots">
+      <figure><img src="img/tuner.png" width="640" height="480" alt="Tuner showing A2 in tune; a girl with a guitar smiles next to it"><figcaption>Tuner</figcaption></figure>
+    </div>
+    <p>The guitarist sleeps until you play. She leans left when the string is too low and right when it is too high, comes up as you get closer, and plays along once it is in tune.</p>
+    <p class="hint">Guitarist based on <a href="https://opengameart.org/content/kuudere-visual-novel-sprite">Kuudere Visual Novel Sprite</a> by LisadiKaprio, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, changed.</p>
+  </div>
+  <div class="card">
+    <h2>Settings (SYSTEM)</h2>
+    <div class="shots">
+      <figure><img src="img/settings.png" width="640" height="480" alt="Settings menu"><figcaption>Settings</figcaption></figure>
+    </div>
+    <p>The bottom knob selects a line, the top knob changes it. For lines with "press", press the top knob. Press SYSTEM or the bottom knob to close; the settings are stored then.</p>
+    <table class="midi">
+      <tr><th>Line</th><th>Function</th></tr>
+      <tr><td>Learn guitar</td><td>Chords, scales, jam and a note game, see above</td></tr>
+      <tr><td>Pedal (this preset)</td><td>Expression pedal on or off. Part of the preset, use SAVE.</td></tr>
+      <tr><td>Pedal controls</td><td>Output or Input. Part of the preset, use SAVE.</td></tr>
+      <tr><td>Recalibrate pedal</td><td>Learn the pedal range again</td></tr>
+      <tr><td>Input level</td><td>-20 to +20 dB for all presets, before the IN meter, the gate and Gain. Use it to match your guitar. Press the top knob for 0 dB.</td></tr>
+      <tr><td>Hiss filter</td><td>How strongly steady noise is lowered while you do not play, 0 to 100 %. Press the top knob for off and back to 50 %. It works in presets with the gate on.</td></tr>
+      <tr><td>Hiss threshold</td><td>-9 to +9 dB. Higher if hiss remains, lower if notes fade out too early. Press for 0.</td></tr>
+      <tr><td>Effects, Drums, Looper, Tuner</td><td>Open that screen</td></tr>
+      <tr><td>MIDI channel</td><td>1 to 16 or Omni</td></tr>
+      <tr><td>MIDI send preset</td><td>Send a program change when a foot switch changes the preset</td></tr>
+      <tr><td>MIDI receive preset</td><td>Change the preset by program change</td></tr>
+      <tr><td>MIDI controllers</td><td>Send and receive control changes</td></tr>
+      <tr><td>Cab simulation</td><td>On or off for all presets, for example off with a real guitar cabinet</td></tr>
+      <tr><td>Debug view</td><td>Technical values for troubleshooting, with the DSP load. SYSTEM goes back.</td></tr>
+    </table>
+    <p>The bottom line shows the versions of both firmwares. All MIDI messages are in the <a href="midi.html">MIDI list</a>.</p>
+  </div>
+  <div class="card">
+    <h2>The editor</h2>
+    <p>Connect the <b>USB-B</b> port and open the <a href="./">editor</a> in Chrome or Edge. The Sound page shows your preset as a row of devices, in the order of the signal:</p>
+    <ul>
+      <li><b>Turn the knobs</b> on the devices: drag, use the mouse wheel, or click the number and type. Shift is fine, a double-click sets the default. You hear every change at once.</li>
+      <li><b>Click a device</b> to open it below, with all types and a large picture you can drag. The square in its title turns it on or off; yellow is on.</li>
+      <li><b>Undo and Redo</b> cover every change, and <b>Hear stored</b> switches between your version and the saved one.</li>
+      <li><b>Random effects</b> makes a new sound around your amp. Undo brings the old one back.</li>
+      <li><b>Sound library:</b> a click plays a sound on the pedal without storing it. Then keep it in this preset or go back.</li>
+      <li><b>On the pedal:</b> drag presets to swap their places.</li>
+    </ul>
+    <p>Keys: 1 to 9 switch the devices from Gate to Reverb on or off, [ and ] change the preset, T taps the tempo, C compares, Ctrl+Z, Ctrl+Y and Ctrl+S undo, redo and save.</p>
+    <p class="hint">Nothing is stored in the pedal until you save. After swapping presets, "Store all in pedal" keeps the new order.</p>
+  </div>
+  <div class="card">
+    <h2>Your own models and IRs</h2>
+    <p>The device starts with one demo model and one demo IR. Load your own with the <a href="./">editor</a> in Chrome or Edge: connect the <b>USB-B</b> port, click "Connect to edit sounds", open "Models &amp; IRs", add files and click "Upload to pedal". Up to 16 models and 16 IRs fit on the device.</p>
+    <p class="hint">The Micro-USB port has no function with OpenGE150.</p>
+  </div>
+</div></main>
+</body>
+</html>
