@@ -8,7 +8,7 @@ export const setClientId = (v) => localStorage.setItem('t3k_client_id', v.trim()
 const redirectUri = () => location.origin + location.pathname;
 
 export async function startSelect(clientId) {
-  if (!clientId) throw new Error('Bitte zuerst den TONE3000-Client-ID (Publishable Key) eintragen');
+  if (!clientId) throw new Error('Enter your TONE3000 publishable key (client ID) first');
   const verifier = rand(48), state = rand(16);
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   sessionStorage.setItem('t3k_verifier', verifier); sessionStorage.setItem('t3k_state', state);
@@ -27,7 +27,7 @@ export async function handleCallback() {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code: p.get('code'), code_verifier: sessionStorage.getItem('t3k_verifier'), redirect_uri: redirectUri(), client_id: getClientId() }),
   });
-  if (!r.ok) throw new Error(`TONE3000-Anmeldung fehlgeschlagen (${r.status})`);
+  if (!r.ok) throw new Error(`TONE3000 sign-in failed (${r.status})`);
   const j = await r.json();
   sessionStorage.removeItem('t3k_state'); sessionStorage.removeItem('t3k_verifier');
   return { toneId: p.get('tone_id'), token: j.access_token };

@@ -3,258 +3,491 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
 <title>OpenGE150 Editor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M0 0h16v16H0z' fill='%2315191a'/%3E%3Cpath d='M3 3h10v6H3z' fill='%23ffd21f'/%3E%3Cpath d='M3 11h4v2H3zM9 11h4v2H9z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="offline">
+<a class="skip" href="#main">Skip to content</a>
 <header class="topbar">
-  <div class="brand"><b>Open</b>GE150 <small>web</small></div>
-  <nav class="tabs">
-    <button class="tab" data-tab="edit">Edit</button>
-    <button class="tab" data-tab="files">IR &amp; NAM</button>
+  <div class="brand">OpenGE150</div>
+  <nav class="tabs" aria-label="Pages">
+    <button class="tab" data-tab="edit">Sound</button>
+    <button class="tab" data-tab="tuner">Tuner<i id="tunerDot" class="run-dot" hidden><span class="sr">(running)</span></i></button>
+    <button class="tab" data-tab="files">Models &amp; IRs</button>
     <button class="tab" data-tab="settings">Settings</button>
-    <button class="tab" data-tab="firmware">Firmware &amp; Backup</button>
-    <a class="tab-link" href="manual.html" target="_blank" rel="noopener">Manual</a>
+    <button class="tab" data-tab="firmware">Install &amp; restore</button>
   </nav>
   <div class="conn">
-    <span id="connState" class="chip off">Not connected</span>
-    <button id="btnConnect" class="primary">Connect</button>
-    <button id="aboutBtn" title="disclaimer, source code, licenses">About</button>
+    <span id="connState" class="chip off" role="status">Not connected</span>
+    <button id="btnConnect">Connect</button>
   </div>
 </header>
-<div id="demoBanner" class="demo-banner" hidden><b>DEMO</b> - a simulated OpenGE150: everything works, but nothing reaches a real device and changes are lost on reload. <button id="demoExit">Exit demo</button></div>
-<div id="notice" hidden></div>
+<div id="demoBanner" class="demo-banner" hidden><b>Demo.</b> <span>Simulated pedal. Changes are gone after a reload.</span> <button id="demoExit" class="small-btn">Exit demo</button></div>
+<div id="tunerBar" class="demo-banner" hidden><b>Tuner running.</b> <span>The output of the pedal is muted.</span> <button id="tunerBarStop" class="small-btn">Stop tuner</button></div>
+<div id="browserWarn" class="browser-warn" role="alert" hidden><b id="browserWarnTitle"></b> <span id="browserWarnText"></span></div>
+<div id="notice" role="alert" hidden></div>
 
 <div class="layout">
-  <!-- preset list, only on the Edit page -->
-  <aside class="sidebar" id="sidebar">
-    <div class="current-box">
-      <div class="muted small">Current preset</div>
-      <div><span id="curLabel" class="cur-lbl">-</span> <span id="curName"></span></div>
-      <div id="presetInfo" class="muted small"></div>
+  <aside class="sidebar" id="sidebar" aria-label="Presets">
+    <div class="side-head">
+      <div class="side-tabs" role="group" aria-label="Which sounds"><button id="tabPedal" aria-pressed="true">On the pedal</button><button id="tabLib" aria-pressed="false">Sound library</button></div>
+      <input id="search" type="search" placeholder="Find a sound" aria-label="Find a sound">
+      <div id="kindBar" class="kinds" role="group" aria-label="Kind of sound"></div>
     </div>
-    <div class="side-head"><input id="search" type="search" placeholder="Search"></div>
     <ol id="presetList" class="preset-list"></ol>
-    <p class="hint muted">Click: select on the device. Double-click or &#9998;: rename. &#10515;: store the current sound in this slot.</p>
-    <div class="actions side-actions">
-      <button id="presetCommit" class="primary" disabled title="write all presets and settings to the flash of the device">Store in device</button>
+    <ol id="libList" class="preset-list" hidden></ol>
+    <div class="side-actions">
+      <div id="tryBar" class="try-bar" hidden role="status"><span>Trying <b id="tryName"></b>. Nothing is stored yet.</span><button id="tryKeep" class="primary">Keep it in this preset</button><button id="tryBack">Go back</button></div>
+      <p id="presetInfo" class="hint" role="status"></p>
+      <button id="presetCommit" disabled title="Write all presets and settings to the memory of the pedal">Store all in pedal</button>
     </div>
   </aside>
 
-  <main class="content">
-    <!-- shown instead of Edit / Settings while no device is connected -->
-    <section id="offlineScreen" class="offline-screen">
-      <div class="off-box">
-        <div class="off-brand"><b>Open</b>GE150 <small>web</small></div>
-        <h2>No OpenGE150 connected</h2>
-        <p class="muted">Connect the device with the USB-B cable and switch it on (normal mode, not update mode). Close other programs that use its MIDI port.
-          Needs Chrome, Edge or Brave (WebMIDI with SysEx).</p>
-        <div class="actions"><button id="offConnect" class="primary">Connect</button>
-          <button id="offDemo" title="try the editor with a simulated device - nothing is sent to a real one">Try the demo</button></div>
-        <p class="muted small"><b>Original Mooer firmware on your GE150?</b> Open <b>Firmware &amp; Backup</b> to install OpenGE150 first (<a href="guide.html">guide</a>).</p>
-        <p class="muted small">The pages <b>IR &amp; NAM</b> and <b>Firmware &amp; Backup</b> work without a connection (library, update mode).</p>
+  <main class="content" id="main" tabindex="-1">
+    <!-- ================================================ start screen: which connection? -->
+    <section id="offlineScreen" class="page start">
+      <h1>Connect your GE150</h1>
+      <div class="way">
+        <img src="img/main.png" width="640" height="480" alt="Display of a GE150 with OpenGE150: large preset number and name, six dials and five small effect pedals with pictures of their sound">
+        <div>
+          <p>Your pedal shows a screen like this one: connect its USB-B port and switch it on normally.</p>
+          <button id="offConnect" class="primary">Connect to edit sounds</button>
+          <p class="hint">Chrome or Edge asks for access to MIDI devices. Choose Allow.</p>
+        </div>
+      </div>
+      <div class="start-row">
+        <h2>Mooer's firmware, or it no longer starts</h2>
+        <div><p>The installer puts OpenGE150 on the pedal, repairs an interrupted installation, or goes back to the original. It uses the update mode: hold both foot switches while you switch the pedal on.</p><button id="offInstall">Open the installer</button></div>
+      </div>
+      <div class="start-row">
+        <h2>No pedal here</h2>
+        <div><p>The demo simulates one in this browser.</p><button id="offDemo">Try the demo</button></div>
       </div>
     </section>
 
-    <!-- ================================================ Edit -->
+    <!-- ================================================ Sound -->
     <section class="page" id="page-edit" hidden>
-      <div class="card editor-head">
-        <div class="preset-title"><span id="edLabel" class="cur-lbl">-</span> <span id="edName">No preset</span>
-          <span id="edDirty" class="dirty-tag" hidden>&#9679; modified - not saved</span></div>
-        <button id="edSave" class="primary" disabled title="store the current sound in this preset and write it to the device">Save</button>
-      </div>
-      <div class="card">
-        <div class="meters">
-          <div class="meter"><label>Input</label><div class="bar"><i id="mIn"></i></div><b id="tIn">-</b></div>
-          <div class="meter"><label>Output</label><div class="bar"><i id="mOut"></i></div><b id="tOut">-</b><span id="clip" class="led">CLIP</span></div>
+      <div class="preset-head">
+        <button id="presetPrev" class="step-btn" aria-label="Previous preset">&#8249;</button>
+        <button id="presetNext" class="step-btn" aria-label="Next preset">&#8250;</button>
+        <h1><span id="edLabel" class="cur-lbl">-</span> <span id="edName">No preset</span></h1>
+        <button id="edRename" class="icon-btn" aria-label="Rename this preset" title="Rename">&#9998;</button>
+        <span id="edDirty" class="dirty-tag" hidden>not saved</span>
+        <div class="head-actions">
+          <button id="presetToggle" aria-expanded="false" aria-controls="sidebar">Presets</button>
+          <span class="btn-group"><button id="undo" disabled title="Undo (Ctrl+Z)">Undo</button><button id="redo" disabled title="Redo (Ctrl+Y)">Redo</button></span>
+          <button id="compare" aria-pressed="false" disabled title="Switch between your changes and the stored preset (C)">Hear stored</button>
+          <button id="surprise" title="The amp, the cab and all levels stay. Undo brings the old sound back.">Random effects</button>
+          <button id="edSave" class="primary" disabled title="Store the current sound in this preset and write it to the pedal">Save</button>
         </div>
       </div>
-      <div class="card">
-        <div class="chain" id="chain">
-          <button class="node" data-panel="gate" id="nGate"><span class="nl">Gate</span><span class="nv" id="nGateV"></span></button>
-          <span class="arrow">&rarr;</span>
-          <button class="node" data-panel="amp" id="nAmp"><span class="nl">Amp (NAM)</span><span class="nv" id="nAmpV"></span></button>
-          <span class="arrow">&rarr;</span>
-          <button class="node" data-panel="amp" id="nEq"><span class="nl">EQ</span><span class="nv" id="nEqV"></span></button>
-          <span class="arrow">&rarr;</span>
-          <button class="node" data-panel="cab" id="nCab"><span class="nl">Cab</span><span class="nv" id="nCabV"></span></button>
-          <span class="arrow">&rarr;</span>
-          <button class="node" data-panel="pedal" id="nPedal"><span class="nl">Pedal</span><span class="nv" id="nPedalV"></span></button>
+
+      <div class="board basic" id="chain" role="group" aria-label="Signal chain, from input to output">
+        <section class="stage r1 box jack" data-block="in" id="nIn">
+          <button class="open" aria-expanded="false" aria-controls="panel-in"><span class="nl">Input</span></button><i class="lamp" aria-hidden="true"></i>
+          <span class="nv" id="nInV"></span>
+          <div class="meter"><div class="bar"><i id="mIn"></i></div><b id="tIn">-</b></div>
+        </section>
+        <section class="stage r1 c-gate" data-block="gate" id="nGate">
+          <button class="open" aria-expanded="false" aria-controls="panel-gate"><span class="nl">Gate</span></button><i class="lamp" aria-hidden="true"></i>
+          <span class="nv word" id="nGateV"></span><div class="bk" id="bkGate"></div>
+          <label class="stomp"><input type="checkbox" id="gateOn" aria-label="Gate on"><i></i><span class="on-txt"></span></label>
+        </section>
+        <section class="stage r1 c-fx" data-block="x0" id="nFx0">
+          <button class="open" aria-expanded="false" aria-controls="panel-x0"><span class="nl">FX</span></button><i class="lamp" aria-hidden="true"></i>
+          <div class="lcd"><button class="lcd-step" id="x0Prev" aria-label="Previous FX type">&#8249;</button><span class="lcd-in"><span class="scope mini" id="sc0"></span><span class="nv" id="nFx0V"></span></span><button class="lcd-step" id="x0Next" aria-label="Next FX type">&#8250;</button></div>
+          <div class="bk" id="bk0"></div>
+          <label class="stomp"><input type="checkbox" id="xOn0" aria-label="FX on"><i></i><span class="on-txt"></span></label>
+        </section>
+        <section class="stage r1 c-drive" data-block="x1" id="nFx1">
+          <button class="open" aria-expanded="false" aria-controls="panel-x1"><span class="nl">Drive</span></button><i class="lamp" aria-hidden="true"></i>
+          <div class="lcd"><button class="lcd-step" id="x1Prev" aria-label="Previous Drive type">&#8249;</button><span class="lcd-in"><span class="scope mini" id="sc1"></span><span class="nv" id="nFx1V"></span></span><button class="lcd-step" id="x1Next" aria-label="Next Drive type">&#8250;</button></div>
+          <div class="bk" id="bk1"></div>
+          <label class="stomp"><input type="checkbox" id="xOn1" aria-label="Drive on"><i></i><span class="on-txt"></span></label>
+        </section>
+        <section class="stage r1 head c-amp" data-block="amp" id="nAmp">
+          <button class="open" aria-expanded="false" aria-controls="panel-amp"><span class="nl">Amp</span></button><i class="lamp" aria-hidden="true"></i>
+          <div class="lcd"><button class="lcd-step" id="ampPrev" aria-label="Previous amp model">&#8249;</button><span class="lcd-in"><span class="scope mini" id="scAmp"></span><span class="nv" id="nAmpV"></span></span><button class="lcd-step" id="ampNext" aria-label="Next amp model">&#8250;</button></div>
+          <div class="bk" id="bkAmp"></div>
+          <label class="stomp"><input type="checkbox" id="ampOn" aria-label="Amp on"><i></i><span class="on-txt"></span></label>
+        </section>
+        <section class="stage r1 head c-eq" data-block="eq" id="nEq">
+          <button class="open" aria-expanded="false" aria-controls="panel-eq"><span class="nl">EQ</span></button><i class="lamp" aria-hidden="true"></i>
+          <div class="lcd"><span class="lcd-in"><span class="scope mini" id="scEq"></span><span class="nv sr" id="nEqV"></span></span></div>
+          <div class="bk" id="bkEq"></div>
+          <label class="stomp"><input type="checkbox" id="eqOn" aria-label="EQ on"><i></i><span class="on-txt"></span></label>
+        </section>
+        <section class="stage r1 c-cab" data-block="cab" id="nCab">
+          <button class="open" aria-expanded="false" aria-controls="panel-cab"><span class="nl">Cab</span></button><i class="lamp" aria-hidden="true"></i>
+          <span class="scope cabface" id="scCab" aria-hidden="true"></span>
+          <div class="lcd"><button class="lcd-step" id="cabPrev" aria-label="Previous cab">&#8249;</button><span class="lcd-in"><span class="nv" id="nCabV"></span></span><button class="lcd-step" id="cabNext" aria-label="Next cab">&#8250;</button></div>
+          <label class="stomp"><input type="checkbox" id="cabOn" aria-label="Cab simulation on, for all presets"><i></i><span class="on-txt"></span></label>
+        </section>
+        <i class="turn" aria-hidden="true"></i>
+        <section class="stage r2 c-mod" data-block="x2" id="nFx2">
+          <button class="open" aria-expanded="false" aria-controls="panel-x2"><span class="nl">Mod</span></button><i class="lamp" aria-hidden="true"></i>
+          <div class="lcd"><button class="lcd-step" id="x2Prev" aria-label="Previous Mod type">&#8249;</button><span class="lcd-in"><span class="scope mini" id="sc2"></span><span class="nv" id="nFx2V"></span></span><button class="lcd-step" id="x2Next" aria-label="Next Mod type">&#8250;</button></div>
+          <div class="bk" id="bk2"></div>
+          <label class="stomp"><input type="checkbox" id="xOn2" aria-label="Mod on"><i></i><span class="on-txt"></span></label>
+        </section>
+        <section class="stage r2 c-delay" data-block="x3" id="nFx3">
+          <button class="open" aria-expanded="false" aria-controls="panel-x3"><span class="nl">Delay</span></button><i class="lamp" aria-hidden="true"></i>
+          <div class="lcd"><button class="lcd-step" id="x3Prev" aria-label="Previous Delay type">&#8249;</button><span class="lcd-in"><span class="scope mini" id="sc3"></span><span class="nv" id="nFx3V"></span></span><button class="lcd-step" id="x3Next" aria-label="Next Delay type">&#8250;</button></div>
+          <div class="bk" id="bk3"></div>
+          <label class="stomp"><input type="checkbox" id="xOn3" aria-label="Delay on"><i></i><span class="on-txt"></span></label>
+        </section>
+        <section class="stage r2 c-reverb" data-block="x4" id="nFx4">
+          <button class="open" aria-expanded="false" aria-controls="panel-x4"><span class="nl">Reverb</span></button><i class="lamp" aria-hidden="true"></i>
+          <div class="lcd"><button class="lcd-step" id="x4Prev" aria-label="Previous Reverb type">&#8249;</button><span class="lcd-in"><span class="scope mini" id="sc4"></span><span class="nv" id="nFx4V"></span></span><button class="lcd-step" id="x4Next" aria-label="Next Reverb type">&#8250;</button></div>
+          <div class="bk" id="bk4"></div>
+          <label class="stomp"><input type="checkbox" id="xOn4" aria-label="Reverb on"><i></i><span class="on-txt"></span></label>
+        </section>
+        <section class="stage r2 c-loop" data-block="loop" id="nLoop">
+          <button class="open" aria-expanded="false" aria-controls="panel-loop"><span class="nl">Looper</span></button><i class="lamp" aria-hidden="true"></i>
+          <span class="nv word" id="nLoopV"></span>
+          <svg class="loop-ring" viewBox="0 0 80 80" aria-hidden="true"><circle class="track" cx="40" cy="40" r="32"/><circle class="run" id="loopRing" cx="40" cy="40" r="32" pathLength="100"/></svg>
+          <button class="stomp" id="loopMain2"><i></i><span id="loopMain2Text">Record</span></button>
+        </section>
+        <section class="stage r2 c-drums" data-block="drums" id="nDrum">
+          <button class="open" aria-expanded="false" aria-controls="panel-drums"><span class="nl">Drums</span></button><i class="lamp" aria-hidden="true"></i>
+          <div class="lcd"><button class="lcd-step" id="drumPrev" aria-label="Previous drum pattern">&#8249;</button><span class="lcd-in"><span class="scope mini" id="scDrum"></span><span class="nv" id="nDrumV"></span></span><button class="lcd-step" id="drumNext" aria-label="Next drum pattern">&#8250;</button></div>
+          <div class="bk" id="bkDrum"></div>
+          <button class="stomp" id="drumBtn2" aria-label="Drums" aria-pressed="false"><i></i><span id="drumBtn2Text">Off</span></button>
+        </section>
+        <section class="stage r2 last box " data-block="out" id="nOut">
+          <button class="open" aria-expanded="false" aria-controls="panel-out"><span class="nl">Output</span></button><i class="lamp" aria-hidden="true"></i>
+          <span class="nv word" id="nOutV"></span><div class="bk" id="bkOut"></div>
+          <div class="meter"><div class="bar"><i id="mOut"></i></div><b id="tOut">-</b></div><span id="clip" class="led">Clip</span>
+        </section>
+      </div>
+      <p id="missing" class="note" hidden></p>
+
+      <div class="bench" id="bench">
+        <div class="panel " data-block="in" id="panel-in" hidden>
+          <h2>Input</h2>
+          <label class="field">Input level <input type="range" id="inLevel" min="-20" max="20" step="1" value="0"> <output id="inLevelV">0 dB</output></label>
+          <p class="hint">Matches the pedal to your guitar, for all presets. It comes before the meter, the gate and Gain. It cannot remove distortion that already happens at the input jack. Use "Store settings in pedal" on the Settings page to keep it.</p>
         </div>
-        <div class="muted small">Click a block to edit it. Gate, amp, EQ and pedal switch live on the device; the cab switch applies to all presets.</div>
+        <div class="panel c-gate" data-block="gate" id="panel-gate" hidden>
+          <h2>Noise gate <span id="gateLed" class="led">open</span></h2>
+          <div class="work"><div class="scope big" id="sbGate" title="Drag the line to set the threshold"></div><div id="kGate" class="knobs"></div></div>
+          <p class="hint">The curve is your guitar in the last seconds. Drag the line just above the hiss: everything below it is muted. Release and depth have no knob on the pedal.</p>
+        </div>
+        <div class="panel fxp c-fx" data-block="x0" id="panel-x0" hidden>
+          <h2>FX before the amp</h2>
+          <div id="xType0" class="types" role="group" aria-label="FX type"></div>
+          <div class="work"><div class="scope big" id="sb0"></div><div class="side"><div id="xKnobs0" class="knobs"></div></div></div>
+          <div id="xPick0" class="chip-rows"></div>
+          <div id="xTempo0" class="tempo-row tempo-link" hidden><span>Follows the drum tempo</span><button id="xSlow0" class="step-btn" aria-label="Slower">&minus;</button><output id="xBpm0">100 BPM</output><button id="xFast0" class="step-btn" aria-label="Faster">+</button><button id="xTap0" class="tap">Tap tempo</button></div>
+          <p class="hint" id="fxPedalHint" hidden>You play this effect with the expression pedal. While it is on, the pedal does not change the volume, and the pedal switch under Output has no effect. Move the pedal once from heel to toe so that it learns its range.</p>
+        </div>
+        <div class="panel fxp c-drive" data-block="x1" id="panel-x1" hidden>
+          <h2>Drive before the amp</h2>
+          <div id="xType1" class="types" role="group" aria-label="Drive type"></div>
+          <div class="work"><div class="scope big" id="sb1"></div><div class="side"><div id="xKnobs1" class="knobs"></div></div></div>
+          <div id="xPick1" class="chip-rows"></div>
+          
+          
+        </div>
+        <div class="panel c-amp" data-block="amp" id="panel-amp">
+          <h2>Amp model (NAM)</h2>
+          <div class="work amp-work"><div id="kAmp" class="knobs"></div><div id="modelList" class="types heads" role="group" aria-label="Amp model"></div></div>
+          <p class="hint">These are the models on the pedal. Add others on the page <a href="#files">Models &amp; IRs</a>.</p>
+        </div>
+        <div class="panel c-eq" data-block="eq" id="panel-eq" hidden>
+          <h2>EQ</h2>
+          <div class="work"><div class="scope big" id="sbEq" title="Drag a point up or down"></div><div id="kEq" class="knobs"></div></div>
+          <p class="hint">Drag the four points. 50 is neutral. Presence has no knob on the pedal.</p>
+        </div>
+        <div class="panel c-cab" data-block="cab" id="panel-cab" hidden>
+          <h2>Cab impulse response</h2>
+          <div id="irList" class="types cabs" role="group" aria-label="Impulse response"></div>
+          <label class="field">Right output <select id="cabR"></select></label>
+          <p class="hint">The cab switch applies to all presets. An own IR for the right output needs about 10 % more DSP load.</p>
+        </div>
+        <div class="panel fxp c-mod" data-block="x2" id="panel-x2" hidden>
+          <h2>Modulation</h2>
+          <div id="xType2" class="types" role="group" aria-label="Mod type"></div>
+          <div class="work"><div class="scope big" id="sb2"></div><div class="side"><div id="xKnobs2" class="knobs"></div></div></div>
+          <div id="xPick2" class="chip-rows"></div>
+          <div id="xTempo2" class="tempo-row tempo-link" hidden><span>Follows the drum tempo</span><button id="xSlow2" class="step-btn" aria-label="Slower">&minus;</button><output id="xBpm2">100 BPM</output><button id="xFast2" class="step-btn" aria-label="Faster">+</button><button id="xTap2" class="tap">Tap tempo</button></div>
+          
+        </div>
+        <div class="panel fxp c-delay" data-block="x3" id="panel-x3" hidden>
+          <h2>Delay</h2>
+          <div id="xType3" class="types" role="group" aria-label="Delay type"></div>
+          <div class="work"><div class="scope big" id="sb3"></div><div class="side"><div id="xKnobs3" class="knobs"></div></div></div>
+          <div class="extra"><div class="tempo-row"><label>Time <input type="number" id="delayMs" min="20" max="1000" step="1" inputmode="numeric"> ms</label> <button id="delayTap" class="tap">Tap tempo</button></div>
+            <div class="tempo-row"><span id="delayNotesLbl">Match the drums</span> <span id="delayNotes" class="seg" role="group" aria-labelledby="delayNotesLbl"></span></div></div>
+          <div id="xPick3" class="chip-rows"></div>
+          
+          
+        </div>
+        <div class="panel fxp c-reverb" data-block="x4" id="panel-x4" hidden>
+          <h2>Reverb</h2>
+          <div id="xType4" class="types" role="group" aria-label="Reverb type"></div>
+          <div class="work"><div class="scope big" id="sb4"></div><div class="side"><div id="xKnobs4" class="knobs"></div></div></div>
+          <div id="xPick4" class="chip-rows"></div>
+          
+          
+        </div>
+        <div class="panel c-loop" data-block="loop" id="panel-loop" hidden>
+          <h2>Looper</h2>
+          <div id="loopNa" class="card stop" hidden><h3>The looper is not available</h3><p>The pedal reports that its loop memory did not pass the test at start-up. Everything else keeps working. Switching the pedal off and on again repeats the test.</p></div>
+          <div id="loopBox"><div id="loopPanel">
+            <p class="loop-state"><b id="loopState" role="status">Empty</b> <span id="loopTime"></span></p>
+            <div class="loop-bar" aria-hidden="true"><i id="loopFill"></i></div>
+            <div class="actions"><button id="loopMain" class="big">Record</button><button id="loopStop">Stop</button><button id="loopUndo">Undo overdub</button><button id="loopClear">Clear …</button></div>
+            <label class="field">Level <input type="range" id="loopLevel" min="0" max="100" step="1" value="80"> <output id="loopLevelV">80</output></label>
+          </div>
+          <p class="hint">Records your guitar with all effects, without the drums, for up to 80 seconds. The loop stays when you change the preset. It is not part of a preset or a backup, and it is gone when the pedal is switched off.</p></div>
+        </div>
+        <div class="panel c-drums" data-block="drums" id="panel-drums" hidden>
+          <h2>Drums</h2>
+          <div class="drum-main">
+          <button id="drumBtn" class="drum-start" aria-pressed="false"><i aria-hidden="true"></i><span id="drumBtnText">Start</span></button>
+          <div class="tempo">
+            <label for="drumBpm">Tempo</label>
+            <div class="tempo-row">
+              <button id="drumMinus" class="step-btn" aria-label="Slower">&minus;</button>
+              <input type="number" id="drumBpm" min="40" max="240" step="1" value="100" inputmode="numeric" aria-describedby="drumBpmHint">
+              <button id="drumPlus" class="step-btn" aria-label="Faster">+</button>
+              <button id="drumTap" class="tap">Tap tempo</button>
+            </div>
+            <p id="drumBpmHint" class="hint">40 to 240 BPM. Tap at least twice in time.</p>
+          </div>
+          <label class="field drum-level">Level <input type="range" id="drumLevel" min="0" max="100" step="1" value="60"> <output id="drumLevelV">60</output></label>
+          </div>
+          <h3>Pattern</h3>
+          <div id="drumPats" class="types" role="group" aria-label="Pattern"></div>
+          <div id="drumPreview" class="preview" hidden>
+            <div class="field"><b>Browser preview</b><label class="sw"><input type="checkbox" id="drumPrevOn" aria-label="Browser preview sound"><span></span></label><span id="drumPrevText" class="hint"></span></div>
+            <p class="hint">Only in the demo: this browser imitates the drums. The pedal makes its own sounds, and they are different.</p>
+          </div>
+          <div class="actions"><button id="drumStore">Store settings in pedal</button><span class="hint">Pattern, tempo and level are the same for all presets. Drums are always off after switching on. Storing also writes the other settings and the presets.</span></div>
+        </div>
+        <div class="panel " data-block="out" id="panel-out" hidden>
+          <h2>Output</h2>
+          <div class="knob-row"><div id="kOut" class="knobs"></div>
+          <div class="grow"><div class="field"><span>Expression pedal</span><label class="sw"><input type="checkbox" id="pedalOn" aria-label="Expression pedal on"><span></span></label><b id="pedalVal"></b></div>
+          <label class="field">It controls <select id="pedalTgt"><option value="0">Output level (volume pedal)</option><option value="1">Input level (distortion)</option></select></label></div></div>
+          <p id="pedalFx" class="hint" hidden></p>
+          <p class="hint">All of this belongs to the preset. Volume sits before the looper and the drums and does not change their level. Move the expression pedal once through its full range, the range is remembered for all presets. <button id="pedalReset" class="small-btn">Reset calibration</button></p>
+        </div>
       </div>
-      <div class="card"><div id="knobs" class="knobs"></div></div>
-      <div class="card" id="panel-gate" hidden>
-        <div class="head"><h3>Noise Gate</h3><span id="gateLed" class="led">open</span><label class="sw"><input type="checkbox" id="gateOn"><span></span></label></div>
-        <div id="gateParams" class="sliders"></div>
-        <p class="hint">The threshold is the <b>Gate</b> knob above. Release and depth have no knob on the device.</p>
-      </div>
-      <div class="card" id="panel-amp">
-        <div class="head"><h3>Amp (NAM)</h3><label class="sw"><input type="checkbox" id="ampOn"><span></span></label><h3 class="eqh">EQ</h3><label class="sw"><input type="checkbox" id="eqOn"><span></span></label></div>
-        <label class="row">Model <select id="model"></select></label>
-        <div id="ampParams" class="sliders"></div>
-        <p class="hint">Gain, Bass, Mid, Treb and Volume are the knobs above. Presence has no knob on the device.</p>
-      </div>
-      <div class="card" id="panel-cab" hidden>
-        <div class="head"><h3>Cab simulation</h3><label class="sw"><input type="checkbox" id="cabOn"><span></span></label></div>
-        <label class="row">Impulse response <select id="ir"></select></label>
-        <label class="row">Right channel <select id="cabR"></select></label>
-        <p class="hint">The cab switch applies to all presets. Right channel: its own IR (two convolutions, about 10 % more DSP load) or the same as the left one.</p>
-      </div>
-      <div class="card" id="panel-pedal" hidden>
-        <div class="head"><h3>Pedal</h3><label class="sw"><input type="checkbox" id="pedalOn"><span></span></label></div>
-        <label class="row">Pedal controls <select id="pedalTgt"><option value="0">Output level</option><option value="1">Input level</option></select></label>
-        <p class="hint">Volume pedal. On/off and target belong to the preset, use Save to keep them. Move the pedal through its full range once; the calibration applies to all presets and is remembered. <button id="pedalReset">Reset calibration</button> <b id="pedalVal"></b></p>
+      <details class="board-hint"><summary>Mouse and keys</summary>
+        <p class="hint">Drag a knob or use the wheel. Shift is fine, a double-click sets the default, a click on the number lets you type.</p>
+        <p class="hint"><kbd>1</kbd> to <kbd>9</kbd> Gate to Reverb on or off &nbsp; <kbd>[</kbd> <kbd>]</kbd> previous, next preset &nbsp; <kbd>T</kbd> tap tempo &nbsp; <kbd>C</kbd> compare &nbsp; <kbd>Ctrl</kbd> <kbd>Z</kbd> undo &nbsp; <kbd>Ctrl</kbd> <kbd>S</kbd> save</p>
+      </details>
+    </section>
+
+    <!-- ================================================ Tuner -->
+    <section class="page" id="page-tuner" hidden>
+      <h1>Tuner</h1>
+      <div class="card tuner">
+        <div id="tunBox" hidden>
+          <div id="tunNote">--</div>
+          <div class="tunbar"><i id="tunNeedle"></i></div>
+          <div id="tunHz"></div>
+        </div>
+        <button id="tunBtn" class="primary">Start tuner</button>
+        <p class="hint">The output is muted while the tuner runs. On the pedal: hold the left foot switch for about a second. Any key, knob or foot switch there ends it.</p>
       </div>
     </section>
 
-    <!-- ================================================ IR & NAM -->
+    <!-- ================================================ Models & IRs -->
     <section class="page" id="page-files" hidden>
-      <div class="card" id="lib">
-  <h2>Library</h2>
-  <p class="hint">The firmware contains one demo model and one demo cab IR. Build your own pack here and upload it; it replaces the demo. The list is stored in this browser.</p>
-  <div class="actions">
-    <button id="addNam">Add model (.nam)</button>
-    <button id="addIr">Add IR (.wav)</button>
-    <button id="addT3k">From TONE3000 …</button>
-    <button id="addDemo">Load demo</button>
-  </div>
-  <input type="file" id="fileNam" accept=".nam,application/json" multiple hidden>
-  <input type="file" id="fileIr" accept=".wav,audio/wav" multiple hidden>
-  <h3>Models <small id="cntModels"></small></h3>
-  <ul id="listModels" class="list"></ul>
-  <h3>Cab-IRs <small id="cntIrs"></small></h3>
-  <ul id="listIrs" class="list"></ul>
-  <div class="upload">
-    <button id="btnUpload" class="primary" disabled>Upload to device</button>
-    <progress id="prog" value="0" max="1" hidden></progress><span id="progText"></span>
-    <p id="packInfo" class="hint"></p>
-  </div>
-  <details><summary>TONE3000 access</summary>
-    <p class="hint">Enter the <b>publishable key</b> (client ID) of your TONE3000 app here. The redirect URL you register with TONE3000 is the address of this page: <code id="redir"></code></p>
-    <input id="t3kId" placeholder="Publishable Key">
-  </details></div>
+      <h1>Models &amp; IRs</h1>
+      <p class="lead">Collect up to 16 amp models and 16 cab IRs here, then upload them together. An upload replaces everything that is on the pedal.</p>
+      <div class="lib-tools" id="dropZone">
+        <button id="addNam">Add model (.nam)</button>
+        <button id="addIr">Add IR (.wav)</button>
+        <button id="addT3k">From TONE3000 …</button>
+        <button id="addDemo">Add the demo</button>
+        <span class="hint">or drop files here</span>
+        <input type="file" id="fileNam" accept=".nam,application/json" multiple hidden>
+        <input type="file" id="fileIr" accept=".wav,audio/wav" multiple hidden>
+      </div>
+      <div class="cols">
+        <div class="card c-amp lib-col"><h2>Models <small id="cntModels"></small></h2><ul id="listModels" class="list"></ul></div>
+        <div class="card c-cab lib-col"><h2>Cab IRs <small id="cntIrs"></small></h2><ul id="listIrs" class="list"></ul></div>
+      </div>
+      <div class="card upload">
+        <button id="btnUpload" class="primary" disabled>Upload to pedal</button>
+        <progress id="prog" value="0" max="1" hidden aria-label="Upload"></progress><span id="progText" role="status"></span>
+        <span id="packInfo" class="hint"></span>
+      </div>
+      <div class="card" id="onPedal" hidden>
+        <h2>On the pedal now</h2>
+        <div class="cols"><div><h3>Models</h3><ol id="devModels" class="plain"></ol></div><div><h3>Cab IRs</h3><ol id="devIrs" class="plain"></ol></div></div>
+      </div>
+      <details class="card"><summary>TONE3000 access</summary>
+        <p class="hint">Enter the <b>publishable key</b> (client ID) of your TONE3000 app. The redirect URL to register with TONE3000 is the address of this page: <code id="redir"></code></p>
+        <label class="field">Publishable key <input id="t3kId" autocomplete="off"></label>
+      </details>
+      <p class="hint">Models must be NAM A2-Lite; others are refused with the reason. The list stays in this browser and nothing is sent anywhere until you upload it to the pedal.</p>
     </section>
 
     <!-- ================================================ Settings -->
     <section class="page" id="page-settings" hidden>
-      <div class="card" id="tuner">
-  <h2>Tuner <small id="tunInfo"></small></h2>
-  <p class="hint">Starts the tuner on the device (output is muted meanwhile) and shows it here too. On the device: hold the left foot switch for about a second (or SYSTEM -> Tuner). Any key, knob or foot switch ends it.</p>
-  <div class="actions"><button id="tunBtn" class="primary">Start tuner</button></div>
-  <div id="tunBox" hidden>
-    <div id="tunNote">--</div>
-    <div class="tunbar"><i id="tunNeedle"></i></div>
-    <div id="tunHz"></div>
-  </div></div>
+      <h1>Settings</h1>
       <div class="card" id="settings">
-  <h2>Device settings</h2>
-  <div class="block">
-    <label class="row">Input level <input type="range" id="inLevel" min="-20" max="20" step="1" value="0"> <output id="inLevelV">0 dB</output></label>
-    <p class="hint">Matches the device to your guitar, for all presets. It comes before the IN meter, the gate and the Gain knob. It cannot remove distortion that already happens at the input jack.</p>
-    <label class="row">MIDI channel <select id="midiCh"></select></label>
-    <div class="head"><h3>MIDI send program change</h3><label class="sw"><input type="checkbox" id="midiSend"><span></span></label></div>
-    <div class="head"><h3>MIDI receive program change</h3><label class="sw"><input type="checkbox" id="midiRecv"><span></span></label></div>
-    <div class="head"><h3>MIDI control change (knobs, switches)</h3><label class="sw"><input type="checkbox" id="midiCc"><span></span></label></div>
-    <p class="hint"><a href="midi.html" target="_blank" rel="noopener">MIDI list</a>: all program and control changes.</p>
-    <div class="head"><h3>Large preset view on the display</h3><label class="sw"><input type="checkbox" id="bigDisplay"><span></span></label></div>
-  </div>
-  <div class="actions"><button id="setStore" class="primary">Store settings in device</button><span class="hint">Settings changed here are lost at power-off until stored (the same applies to the presets).</span></div></div>
-    </section>
-
-    <!-- ================================================ Firmware & Backup -->
-    <section class="page" id="page-firmware" hidden>
-      <div class="card" id="upd">
-  <h2>Install OpenGE150 / update mode <small id="updInfo"></small></h2>
-  <p class="hint">For the first installation on an original GE150, for repair, and for going back to the original Mooer firmware. Put the device into update mode first: switch it off, hold <b>both foot switches</b>, switch it on while holding them. Then connect here (Chrome or Edge, USB cable on the USB-B port). The bootloader itself is never touched, so the device can always be put back into update mode. It accepts <b>one flash per power-up</b>: before the next one, switch off and start update mode again.</p>
-  <div class="actions">
-    <button id="updConnect" class="primary">Connect update mode</button>
-    <span id="updState" class="chip off">Not connected</span>
-  </div>
-  <h3>Install OpenGE150 (both chips)</h3>
-  <p id="updVer" hidden></p>
-  <p class="hint">Writes the UI (GD32) and DSP (RT1052) firmware in one go. Nothing to download, both images come with this page and are checked before anything is erased. <a href="guide.html" target="_blank" rel="noopener">Step-by-step guide</a></p>
-  <div class="actions">
-    <button id="updInst" class="primary" disabled>Install OpenGE150</button>
-    <progress id="updInstProg" value="0" max="1" hidden></progress><span id="updInstText"></span>
-  </div>
-  <h3>UI chip only</h3>
-  <p class="hint">Only if the DSP already runs OpenGE150.</p>
-  <div class="actions">
-    <button id="updGd" disabled>Flash GD32 firmware (.bin) …</button>
-    <progress id="updGdProg" value="0" max="1" hidden></progress><span id="updGdText"></span>
-    <input type="file" id="fileUpdGd" accept=".bin,application/octet-stream" hidden>
-  </div>
-  <h3>Back to the original</h3>
-  <p class="hint">Get <b>GE150_V1.3.8</b> (Win or Mac, both work on any computer) from the <a href="https://www.mooeraudio.com/companyfile/GE150-Downloads-146.html" target="_blank" rel="noopener">Mooer website</a> and choose the <b>.zip as it is</b> (the <code>.exe</code>, <code>.dmg</code> or <code>.mr</code> from it also works). It is not included here, only read in your browser and never uploaded.</p>
-  <div class="actions">
-    <label><input type="checkbox" id="updRt" checked> Also restore the DSP part (RT1052). This removes OpenGE150's DSP firmware and the model pack; needed for a working original device. Without it only the UI firmware is restored.</label>
-  </div>
-  <div class="actions">
-    <button id="updMr" disabled>Choose Mooer download and restore original …</button>
-    <progress id="updMrProg" value="0" max="1" hidden></progress><span id="updMrText"></span>
-    <input type="file" id="fileUpdMr" accept=".zip,.exe,.dmg,.mr" hidden>
-  </div></div>
-      <div class="card" id="extract">
-  <h2>Extract the original firmware (.mr)</h2>
-  <p class="hint">Optional: restoring (above) accepts the Mooer download directly. This saves the bare firmware package from it, e.g. as a backup or for command line tools. Choose the <code>.zip</code>, <code>.exe</code> or <code>.dmg</code> from the <a href="https://www.mooeraudio.com/companyfile/GE150-Downloads-146.html" target="_blank" rel="noopener">Mooer website</a>. No device needed; the file stays on your computer.</p>
-  <div class="actions">
-    <button id="exPick">Choose Mooer download and extract …</button>
-    <input type="file" id="fileEx" accept=".zip,.exe,.dmg,.mr" hidden><span id="exText"></span>
-  </div></div>
-      <div class="card" id="fwGd">
-  <h2>UI firmware (GD32) over USB <small id="fwGdInfo"></small></h2>
-  <p class="hint">Only for devices that already run OpenGE150 (v0.16 or newer). Current image: <a href="firmware/opengd32.bin" download>opengd32.bin</a>. Install new firmware for the display chip without update mode. The image is first stored in a staging area in the GD32 flash and verified (CRC, vector table). Only then a small routine in RAM copies it into place and the device restarts (a few seconds). The bootloader is never touched, so update mode (above) always remains as a rescue. Do not switch the device off meanwhile.</p>
-  <div class="actions">
-    <button id="fwGdPick">Choose GD32 image and install …</button>
-    <input type="file" id="fileFwGd" accept=".bin,application/octet-stream" hidden>
-    <progress id="fwGdProg" value="0" max="1" hidden></progress><span id="fwGdText"></span>
-  </div></div>
-      <div class="card" id="fw">
-  <h2>RT firmware <small id="fwInfo"></small></h2>
-  <p class="hint">Only for devices that already run OpenGE150 on both chips; on an original GE150 use "Install OpenGE150" above. Current image: <a href="firmware/openrt.bin" download>openrt.bin</a> (DSP v0.1 or older cannot take it over USB, use "Install OpenGE150" once). Install new firmware for the DSP chip (i.MX RT1052) over USB. The image is first loaded into a staging area and checked by the device (CRC, boot header, vectors), and only then installed. Audio drops out for about a second, then the DSP restarts. Do not switch the device off meanwhile.</p>
-  <div class="actions">
-    <button id="fwPick">Choose image and install …</button>
-    <input type="file" id="fileFw" accept=".bin,application/octet-stream" hidden>
-    <progress id="fwProg" value="0" max="1" hidden></progress><span id="fwText"></span>
-  </div></div>
+        <h2>MIDI</h2>
+        <label class="field">Channel <select id="midiCh"></select></label>
+        <div class="field"><span>Send program change</span><label class="sw"><input type="checkbox" id="midiSend" aria-label="Send program change"><span></span></label></div>
+        <div class="field"><span>Receive program change</span><label class="sw"><input type="checkbox" id="midiRecv" aria-label="Receive program change"><span></span></label></div>
+        <div class="field"><span>Control change for knobs and switches</span><label class="sw"><input type="checkbox" id="midiCc" aria-label="Control change for knobs and switches"><span></span></label></div>
+        <p class="hint">All messages are in the <a href="midi.html" target="_blank" rel="noopener">MIDI list</a>.</p>
+        <h2>Display</h2>
+        <div class="field"><span>Large preset name on the pedal</span><label class="sw"><input type="checkbox" id="bigDisplay" aria-label="Large preset name on the pedal"><span></span></label></div>
+        <h2>Input level</h2>
+        <p>Now <b id="inLevelEcho">0 dB</b>, for all presets. <button id="goInput" class="small-btn">Change it in the signal chain</button></p>
+        <div class="actions"><button id="setStore" class="primary">Store settings in pedal</button><span class="hint">Without storing, changes are gone when you switch the pedal off. Storing also writes the presets.</span></div>
+      </div>
       <div class="card" id="backup">
-        <h2>Backup &amp; restore presets</h2>
-        <p class="hint">Saves all 32 presets as one JSON file and loads them back. After loading, use "Store in device" (left) to make them permanent.</p>
+        <h2>Preset backup</h2>
+        <p class="hint">Saves all 32 presets with their effects in one file and loads them back. Backups from older versions of this editor work too. After loading, use "Store all in pedal" to keep them.</p>
         <div class="actions">
-          <button id="presetExport">Save to file</button>
-          <button id="presetImport">Load from file</button>
+          <button id="presetExport">Save presets to a file</button>
+          <button id="presetImport">Load presets from a file</button>
           <input type="file" id="filePresets" accept=".json,application/json" hidden>
         </div>
       </div>
+    </section>
+
+    <!-- ================================================ Install & restore -->
+    <section class="page" id="page-firmware" hidden>
+      <h1>Install &amp; restore</h1>
+      <p class="lead">For the original Mooer GE150, in update mode. To edit sounds on a pedal that already runs OpenGE150, <button id="wzToEdit" class="link">connect it normally</button> instead.</p>
+      <div class="card stop">
+        <h2>This is experimental</h2>
+        <p>OpenGE150 is an unofficial hobby project. Installing it replaces Mooer's firmware completely: the Mooer amps and effects are gone. It can leave the pedal unusable and may void the warranty. You do this at your own risk.</p>
+      </div>
+      <fieldset class="flow">
+        <legend>What do you want to do?</legend>
+        <label><input type="radio" name="wzFlow" id="wzInstall" value="install" checked><span><b>Install or repair OpenGE150</b> on a pedal with Mooer's firmware, or after an interrupted installation</span></label>
+        <label><input type="radio" name="wzFlow" id="wzRestore" value="restore"><span><b>Go back to Mooer's firmware</b> with the file from Mooer's website</span></label>
+      </fieldset>
+      <ol class="wizard" id="wizard">
+        <li id="wz-check"><button class="wz-head" id="wzh-check">Check the pedal</button>
+          <div class="wz-body" id="wzb-check">
+            <p>Only the original <b>GE150</b> works. The GE150 Pro, GE150 Plus and GE150 Max are different devices.</p>
+            <label class="tick"><input type="checkbox" id="wzModel"> My pedal is an original GE150, not a Pro, Plus or Max.</label>
+            <label class="tick"><input type="checkbox" id="wzRisk"> I know that this is experimental and can leave the pedal unusable.</label>
+            <p>Want to keep your Mooer presets? Export them with Mooer's own software first. Then close all Mooer software.</p>
+            <button class="primary" id="wzn-check" disabled>Continue</button>
+          </div></li>
+        <li id="wz-way"><button class="wz-head" id="wzh-way">Get Mooer's firmware file</button>
+          <div class="wz-body" id="wzb-way">
+            <p>Your way back to the original is Mooer's own download. It is not included here, so save it now while it is available: open the <a href="https://www.mooeraudio.com/companyfile/GE150-Downloads-146.html" target="_blank" rel="noopener">GE150 download page at Mooer</a> and get <b>GE150_V1.3.8</b> for Windows or Mac. Both contain the same firmware. Keep the ZIP as it is.</p>
+            <div class="actions"><button id="wzZipPick">Check my ZIP file</button><input type="file" id="fileWay" accept=".zip,.exe,.dmg,.mr" hidden><span id="wzZipText" role="status"></span></div>
+            <p class="hint">The check runs in this browser and uploads nothing.</p>
+            <label class="tick"><input type="checkbox" id="wzZip"> I have saved Mooer's V1.3.8 ZIP on this computer.</label>
+            <button class="primary" id="wzn-way" disabled>Continue</button>
+          </div></li>
+        <li id="wz-normal"><button class="wz-head" id="wzh-normal">Start it normally once</button>
+          <div class="wz-body" id="wzb-normal">
+            <p>Switch the pedal on without holding anything. What does the display do?</p>
+            <label class="tick"><input type="radio" name="wzNormal" id="wzNormOk" value="ok"> It shows its usual screen.</label>
+            <label class="tick"><input type="radio" name="wzNormal" id="wzNormRetry" value="retry"> An installation from this page was interrupted, and I am repeating it.</label>
+            <label class="tick"><input type="radio" name="wzNormal" id="wzNormBad" value="bad"> It stays white or blank.</label>
+            <div id="wzStop" class="card stop" hidden><h2>Stop here and do not install</h2><p>A white screen in a normal start points to a fault that this installation does not repair, for example in the display or its cable. Flashing now could hide the cause or make it worse. Try the original power supply, then have the pedal checked.</p></div>
+            <button class="primary" id="wzn-normal" disabled>Continue</button>
+          </div></li>
+        <li id="wz-mode"><button class="wz-head" id="wzh-mode">Start update mode and connect</button>
+          <div class="wz-body" id="wzb-mode">
+            <ol class="plain num">
+              <li>Switch the pedal off. Connect its <b>USB-B</b> port to this computer. Use the normal power supply.</li>
+              <li>Hold <b>both foot switches</b> and switch the pedal on. Keep holding until the display changes.</li>
+              <li>The display should show <b>"Updating"</b>.</li>
+              <li>Click the button and choose <b>GE150 Bootloader</b> in the list of the browser.</li>
+            </ol>
+            <p class="note"><b>White screen in update mode?</b> A pedal with bootloader V1.1.0 showed a plain white screen here and still answered over USB. So in update mode a white screen alone does not mean that it failed: try to connect. A white screen in a <em>normal</em> start is different. Stop then.</p>
+            <div class="actions"><button id="updConnect" class="primary">Connect in update mode</button><span id="updState" class="chip off" role="status">Not connected</span></div>
+            <p class="hint">One update per power-up: before another attempt, switch the pedal off and start update mode again.</p>
+          </div></li>
+        <li id="wz-write"><button class="wz-head" id="wzh-write">Install OpenGE150</button>
+          <div class="wz-body" id="wzb-write">
+            <p id="updVer" hidden></p>
+            <p>Both images come with this page and are checked before anything is erased. The page also asks the pedal for its name and stops if it is not a GE150.</p>
+            <ul>
+              <li><b>Erasing comes first and can look stuck.</b> The pedal reports nothing meanwhile. Wait: this page gives up by itself after two minutes.</li>
+              <li>Do not switch the pedal off, unplug it or close this tab until it says Done.</li>
+            </ul>
+            <div class="actions"><button id="updInst" class="primary" disabled>Install OpenGE150</button>
+              <progress id="updInstProg" value="0" max="1" hidden aria-label="Installation"></progress><span id="updInstText" role="status"></span></div>
+          </div></li>
+        <li id="wz-restore"><button class="wz-head" id="wzh-restore">Restore Mooer's firmware</button>
+          <div class="wz-body" id="wzb-restore">
+            <p>Choose the ZIP from Mooer as it is. The <code>.exe</code>, <code>.dmg</code> or <code>.mr</code> from it also works. It is only read in this browser.</p>
+            <label class="tick"><input type="checkbox" id="updRt" checked> Also restore the DSP part (RT1052). A working original pedal needs it. This removes OpenGE150's DSP firmware and your models. Without it only the UI firmware is restored.</label>
+            <p><b>Erasing comes first and can look stuck.</b> Wait: this page gives up by itself after two minutes. Do not switch the pedal off, unplug it or close this tab until it says Done.</p>
+            <div class="actions"><button id="updMrUse" class="primary" hidden>Restore from the checked file</button><button id="updMr" disabled>Choose Mooer's file and restore …</button>
+              <input type="file" id="fileUpdMr" accept=".zip,.exe,.dmg,.mr" hidden>
+              <progress id="updMrProg" value="0" max="1" hidden aria-label="Restoring"></progress><span id="updMrText" role="status"></span></div>
+          </div></li>
+        <li id="wz-finish"><button class="wz-head" id="wzh-finish">Restart the pedal</button>
+          <div class="wz-body" id="wzb-finish">
+            <p><b>Done.</b> Switch the pedal off, then on again without holding the foot switches.</p>
+            <div id="wzDoneInstall"><p>It should show a preset name and six knobs. It starts with one demo model and one demo cab.</p><button id="wzDoneEdit" class="primary">Connect to edit sounds</button></div>
+            <p id="wzDoneRestore" hidden>It should start with Mooer's usual screen.</p>
+            <p class="hint">Does it not start? Switch it off, start update mode again and repeat the step. Update mode is in a separate part of the pedal that this page never overwrites.</p>
+          </div></li>
+      </ol>
+
+      <h2 class="more-h">Other tools</h2>
+      <details class="card"><summary>Update a pedal that already runs OpenGE150</summary>
+        <p class="hint">Over the normal connection, without update mode. Connect to edit sounds first. The image is stored in a separate area and verified before it is installed. Do not switch the pedal off meanwhile.</p>
+        <h3>UI firmware (GD32) <small id="fwGdInfo"></small></h3>
+        <p class="hint">Needs UI firmware v0.16 or newer. Image of this site: <a href="firmware/opengd32.bin" download>opengd32.bin</a> <span id="fwGdVer"></span>. The pedal restarts afterwards.</p>
+        <div class="actions"><button id="fwGdPick">Choose UI image and install …</button><input type="file" id="fileFwGd" accept=".bin,application/octet-stream" hidden>
+          <progress id="fwGdProg" value="0" max="1" hidden aria-label="UI firmware"></progress><span id="fwGdText" role="status"></span></div>
+        <h3>DSP firmware (RT1052) <small id="fwInfo"></small></h3>
+        <p class="hint">Image of this site: <a href="firmware/openrt.bin" download>openrt.bin</a> <span id="fwVer"></span>. DSP v0.1 or older cannot take it over USB; use the installer above once. Audio drops out for about a second.</p>
+        <div class="actions"><button id="fwPick">Choose DSP image and install …</button><input type="file" id="fileFw" accept=".bin,application/octet-stream" hidden>
+          <progress id="fwProg" value="0" max="1" hidden aria-label="DSP firmware"></progress><span id="fwText" role="status"></span></div>
+      </details>
+      <details class="card"><summary>Flash only the UI chip in update mode</summary>
+        <p class="hint">Only if the DSP already runs OpenGE150. Start update mode as described above.</p>
+        <div class="actions"><button id="updConnect2">Connect in update mode</button><button id="updGd" disabled>Flash UI firmware (.bin) …</button>
+          <progress id="updGdProg" value="0" max="1" hidden aria-label="UI firmware in update mode"></progress><span id="updGdText" role="status"></span>
+          <input type="file" id="fileUpdGd" accept=".bin,application/octet-stream" hidden></div>
+      </details>
+      <details class="card"><summary>Extract the original firmware (.mr)</summary>
+        <p class="hint">Optional, restoring accepts Mooer's download directly. This saves the bare firmware package from the <code>.zip</code>, <code>.exe</code> or <code>.dmg</code>, for example for command line tools. No pedal needed, and the file stays on your computer.</p>
+        <div class="actions"><button id="exPick">Choose Mooer's download and extract …</button><input type="file" id="fileEx" accept=".zip,.exe,.dmg,.mr" hidden><span id="exText" role="status"></span></div>
+      </details>
+      <p class="hint">The <a href="guide.html" target="_blank" rel="noopener">installation guide</a> has the same steps as a page to print, and help when something goes wrong.</p>
     </section>
   </main>
 </div>
 
 <footer class="log-panel" id="logPanel">
   <div class="log-head">
-    <button id="logToggle" class="small-btn">Log &#9652;</button><span id="logLast" class="muted small"></span>
-    <span class="spacer"></span>
-    <a href="https://github.com/dtnprt/OpenGE150" target="_blank" rel="noopener" class="muted small">Source</a>
-    <a href="#" id="aboutLink" class="muted small">Unofficial - not affiliated with Mooer - Disclaimer</a>
+    <button id="logToggle" class="small-btn" aria-expanded="false" aria-controls="log">Log</button><span id="logLast" class="log-last"></span>
+    <a href="manual.html" target="_blank" rel="noopener">Manual</a>
+    <a href="https://github.com/MarkEcza/openge150-mod" target="_blank" rel="noopener">Source</a>
+    <button id="aboutBtn" class="link">About<span class="wide">: unofficial, not affiliated with Mooer</span></button>
   </div>
-  <pre id="log" hidden></pre>
+  <pre id="log" tabindex="0" aria-label="Log" hidden></pre>
 </footer>
 
-<div id="aboutDialog" class="overlay" hidden>
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+<dialog id="aboutDialog" class="dialog ask" aria-labelledby="aboutTitle">
+  <div class="dlg-in">
     <h3 id="aboutTitle">About &amp; disclaimer</h3>
-    <div class="about-text">
-      <p><b>OpenGE150 is an unofficial, independent hobby project.</b> It is not affiliated with, authorized, endorsed or supported by Mooer Audio. "Mooer" and "GE150" are trademarks of their owners and are used only to say which device this firmware and editor are for.</p>
-      <p><b>Use at your own risk.</b> The software is provided "as is", without warranty. Flashing firmware can make a device unusable and may void its warranty. <b>Back up your device's flash first</b> (see docs/FLASHING.md). The author is not liable for any damage or data loss.</p>
-      <p>No Mooer firmware, models or impulse responses are included. NAM models belong to their authors.</p>
-      <p class="muted small">MIT license. Third-party: NeuralAmpModelerCore (MIT, Steven Atkinson), Terminus font (SIL OFL 1.1). Source: <a href="https://github.com/dtnprt/OpenGE150" target="_blank" rel="noopener">github.com/dtnprt/OpenGE150</a></p>
-    </div>
+    <p>This is a modified version of <a href="https://github.com/dtnprt/OpenGE150" target="_blank" rel="noopener">OpenGE150 by dtnprt</a>, who made the original firmware and editor. Please report problems with this version to <a href="https://github.com/MarkEcza/openge150-mod/issues" target="_blank" rel="noopener">its own repository</a>.</p>
+    <p><b>It is an unofficial, independent hobby project.</b> It is not affiliated with, authorized, endorsed or supported by Mooer Audio. "Mooer" and "GE150" are trademarks of their owners and are used only to say which device this firmware and editor are for.</p>
+    <p><b>Use at your own risk.</b> The software is provided "as is", without warranty. Flashing firmware can make a device unusable and may void its warranty. <b>Back up your device's flash first</b> (see docs/FLASHING.md). The author is not liable for any damage or data loss.</p>
+    <p>No Mooer firmware, models or impulse responses are included. NAM models belong to their authors.</p>
+    <p class="hint">MIT license. Third-party: NeuralAmpModelerCore (MIT, Steven Atkinson), Terminus font (SIL OFL 1.1), guitarist on the tuner screen based on a sprite by LisadiKaprio (CC BY 4.0). Details: THIRD_PARTY_NOTICES.md</p>
     <div class="dlg-buttons"><button id="aboutClose" class="primary">Close</button></div>
   </div>
-</div>
+</dialog>
+<div id="toast" class="toast" role="status" hidden><span id="toastText"></span><button id="toastBtn" class="small-btn" hidden></button></div>
 <dialog id="ask" class="dialog ask" aria-labelledby="askTitle">
-  <form method="dialog" id="askForm">
+  <form method="dialog" id="askForm" class="dlg-in">
     <h3 id="askTitle"></h3>
     <div id="askText"></div>
     <input id="askInput" type="text" autocomplete="off" aria-labelledby="askTitle">

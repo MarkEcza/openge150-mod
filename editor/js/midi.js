@@ -1,24 +1,32 @@
 // Verbindung zum OpenGE150 per WebMIDI-SysEx. Protokoll: siehe docs/EDITOR_PROTOCOL.md
 import { enc7, dec7, crc16, crc32 } from './codec.js';
 import { PACK_ADDR } from './pack.js';
+import { FX_BLOCKS, FX_LIVE, FX_RECORD, LOOP, fxDecode, fxDefaults, fxEncode, fxForOld, fxNew, fxProblem, fxUsed, fxValueProblem } from './effects.js';
 
 const HDR = [0xf0, 0x7d, 0x4f, 0x47];
 export const BLK = { AMP: 2, CAB: 3, NS: 4, EQ: 5 };
 // ids of the SSET command (0x17), see docs/EDITOR_PROTOCOL.md
-export const SET = { EQ: 0, CAB_R: 1, PEDAL_TARGET: 2, MIDI_SEND: 3, MIDI_RECV: 4, MIDI_CC: 5, CAB_GLOBAL: 6, BIG_DISPLAY: 7, MIDI_CH: 8, TUNER: 9, STORE: 10, INPUT_LEVEL: 11 };
+export const SET = { EQ: 0, CAB_R: 1, PEDAL_TARGET: 2, MIDI_SEND: 3, MIDI_RECV: 4, MIDI_CC: 5, CAB_GLOBAL: 6, BIG_DISPLAY: 7, MIDI_CH: 8, TUNER: 9, STORE: 10, INPUT_LEVEL: 11, DRUM_ON: 12, DRUM_PATTERN: 13, DRUM_TEMPO: 14, DRUM_LEVEL: 15 };
+// limits of the drum settings, see docs/DRUMS.md (the upper limit of the pattern is the count that the device reports)
+export const DRUM = { BPM_MIN: 40, BPM_MAX: 240, LEVEL_MAX: 100 };
 
 export class DeviceError extends Error {}
+/** No port of a device running OpenGE150. ports: names of the MIDI inputs that were there instead. */
+export class NotFoundError extends DeviceError { constructor(msg, ports = []) { super(msg); this.ports = ports; } }
 export const midiSupported = () => typeof navigator !== 'undefined' && !!navigator.requestMIDIAccess;
 /** Does message m answer command cmd? (cmd + 0x40, 0x21 for RT frames, 7F cmd = rejected/no RT reply) */
 const isReply = (m, cmd) => HDR.every((b, i) => m[i] === b) && (m[4] === (cmd === 0x20 ? 0x21 : cmd + 0x40) || (m[4] === 0x7f && m[5] === cmd));
 const dbOf = (v) => (v * 60) / 127 - 60;
 
 export class Ge150 {
-  constructor() { this.input = this.output = null; this.chain = Promise.resolve(); this.waiter = null; this.buf = []; this.stale = false; this.access = null; this.onDisconnect = null; }
+  constructor() { this.input = this.output = null; this.chain = Promise.resolve(); this.waiter = null; this.buf = []; this.stale = false; this.access = null; this.onDisconnect = null; this._forget(); }
+  /** What the device can do is unknown until ping(), settings() and probeFx() of this connection. */
+  _forget() { this.version = null; this.drums = null; this.fxProbed = false; this.fxOk = false; this.fx11 = false; }
 
   async connect(access) {
-    if (!access && !midiSupported()) throw new DeviceError('This browser does not support WebMIDI. Please use Chrome or Edge.');
+    if (!access && !midiSupported()) throw new DeviceError('This browser cannot talk to the pedal (no WebMIDI). Please use Chrome or Edge.');
     this.access = access || await navigator.requestMIDIAccess({ sysex: true });      // access: simulated device (demo mode)
+    this._forget();
     await this._attach();
     return this.ping();
   }
@@ -26,7 +34,7 @@ export class Ge150 {
   async _attach() {
     const find = (map) => [...map.values()].find((p) => /OpenGE150/i.test(p.name || ''));
     this.input = find(this.access.inputs); this.output = find(this.access.outputs);
-    if (!this.input || !this.output) throw new DeviceError('No OpenGE150 found. Is the USB-B cable connected and the device switched on?');
+    if (!this.input || !this.output) throw new NotFoundError('No pedal running OpenGE150 was found.', [...this.access.inputs.values()].map((p) => p.name || '').filter(Boolean));
     this.input.onmidimessage = (e) => this._rx(e.data);
     this.access.onstatechange = (e) => { if (e.port.state === 'disconnected' && /OpenGE150/i.test(e.port.name || '')) { this.input = this.output = null; if (!this.restarting) this.onDisconnect?.(); } };
     await this.input.open?.(); await this.output.open?.();
@@ -44,7 +52,7 @@ export class Ge150 {
   /** One request at a time (the device answers only one at once). */
   request(cmd, data = [], timeout = 2500) {
     const run = () => new Promise((resolve, reject) => {
-      if (!this.connected) return reject(new DeviceError('Nicht verbunden'));
+      if (!this.connected) return reject(new DeviceError('Not connected'));
       const timer = setTimeout(() => { this.waiter = null; this.stale = true; reject(new DeviceError(`No response to command 0x${cmd.toString(16)}`)); }, timeout);
       this.waiter = (m) => { if (!isReply(m, cmd)) return; clearTimeout(timer); this.waiter = null; resolve(m); };
       this.output.send(Uint8Array.from([...HDR, cmd, ...data, 0xf7]));
@@ -65,7 +73,7 @@ export class Ge150 {
   /** After a timeout the old reply may still arrive. The device answers in order, so everything before the PING reply is old and dropped. */
   _resync() {
     return new Promise((resolve, reject) => {
-      if (!this.connected) return reject(new DeviceError('Nicht verbunden'));
+      if (!this.connected) return reject(new DeviceError('Not connected'));
       const timer = setTimeout(() => { this.waiter = null; reject(new DeviceError('The device does not answer')); }, 2500);
       this.waiter = (m) => { if (!isReply(m, 0x01)) return; clearTimeout(timer); this.waiter = null; this.stale = false; resolve(); };
       this.output.send(Uint8Array.from([...HDR, 0x01, 0xf7]));
@@ -75,7 +83,8 @@ export class Ge150 {
   async ping() {
     const r = await this.request(0x01);
     if (r[4] !== 0x41) throw new DeviceError('Unexpected response to PING');
-    return { major: r[5], minor: r[6] };
+    this.version = { major: r[5], minor: r[6] };
+    return this.version;
   }
 
   async status() {
@@ -110,8 +119,66 @@ export class Ge150 {
     const r = await this.request(0x12, [i, ...nm, p.ampOn ? 1 : 0, p.model & 0x7f, p.cabOn ? 1 : 0, p.ir & 0x7f, p.nsOn ? 1 : 0, ...p.amp.map(clamp), ...p.gate.map(clamp), (p.eqOff ? 1 : 0) | (p.pedalIn ? 2 : 0) | (p.pedalOn ? 4 : 0), (p.cabR ?? 0) & 0x7f], 1500);
     if (r[4] !== 0x52 || r[5] !== 0) throw new DeviceError(`Preset ${i + 1} was not accepted`);
   }
-  async presetSelect(i) { const r = await this.request(0x13, [i], 1500); if (r[4] !== 0x53 || r[5] !== 0) throw new DeviceError('Preset-Wahl abgelehnt'); }
-  async presetCapture(i) { const r = await this.request(0x15, [i], 1500); if (r[4] !== 0x55 || r[5] !== 0) throw new DeviceError('Speichern in den Slot abgelehnt'); }
+  // ---- Effects and looper (docs/EFFECTS_LOOPER.md). Older firmware gets at most the one probe below. ----
+  /** Effects and looper: the probe succeeded, and the DSP firmware is still reported as v0.5 or newer. */
+  get hasFx() { return this.fxOk && !!this.drums?.patterns; }
+  /** UI firmware v0.25 (PING) and DSP firmware v0.5 (pattern count of the last settings(), see DRUMS.md)? Then probing makes sense. */
+  get canProbeFx() { const v = this.version; return !this.fxProbed && !!v && (v.major > 0 || v.minor >= 25) && !!this.drums?.patterns; }
+  /** One FXGET per connection. No or an unknown answer means: no effects, no looper. */
+  async probeFx() {
+    if (!this.canProbeFx) return this.hasFx;
+    this.fxProbed = true;
+    try { const r = await this.request(0x18, [FX_LIVE], 1500); this.fxOk = r[4] === 0x58 && r.length === 7 + FX_RECORD && r[5] >= 1; this.fx11 = this.fxOk && r[5] >= 2; }        // 2: with the effects of DSP firmware v0.11
+    catch (e) { if (!(e instanceof DeviceError)) throw e; }
+    return this.hasFx;
+  }
+  _needFx() { if (!this.hasFx) throw new DeviceError('Effects and looper need newer firmware on the pedal'); }
+  /** Effect record of stored preset i, or of the live state. */
+  async fxGet(i = FX_LIVE) {
+    this._needFx();
+    if (i !== FX_LIVE && !(Number.isInteger(i) && i >= 0 && i < 32)) throw new DeviceError('There is no such preset');
+    const get = () => this.request(0x18, [i], 1500), r = await get().catch(get);       // only reads, so one retry is safe
+    if (r[4] !== 0x58 || r.length !== 7 + FX_RECORD || !r[5]) throw new DeviceError('Unexpected response to FXGET');
+    return fxDecode(r.subarray(6, 6 + FX_RECORD));
+  }
+  /** Live value: par 0 on, 1 type, 2..4 = p0..p2 */
+  async fxSet(block, par, value) {
+    this._needFx();
+    const bad = fxValueProblem(block, par, value); if (bad) throw new DeviceError(bad);
+    if (par === 1 && !this.fx11 && FX_BLOCKS[block].types[value].v11) throw new DeviceError(`${FX_BLOCKS[block].types[value].name} needs newer firmware on the pedal. Update it under Install & restore.`);
+    const r = await this.request(0x19, [block, par, value >> 7, value & 0x7f], 1000);
+    if (r[4] !== 0x59 || r[5] !== 0) throw new DeviceError('The device does not accept this effect setting');
+  }
+  async fxPut(i, rec) {
+    this._needFx();
+    if (!(Number.isInteger(i) && i >= 0 && i < 32)) throw new DeviceError('There is no such preset');
+    const bad = fxProblem(rec); if (bad) throw new DeviceError(bad);
+    const r = await this.request(0x1a, [i, ...fxEncode(rec)], 1500);
+    if (r[4] !== 0x5a || r[5] !== 0) throw new DeviceError(`The effects of preset ${i + 1} were not accepted`);
+  }
+  /** A whole preset. fx is missing if the pedal has no effects. */
+  async presetRead(i) { const p = await this.presetGet(i); return this.hasFx ? { ...p, fx: await this.fxGet(i) } : p; }
+  /** Writes a whole preset. Returns true if effect settings had to be left out because the pedal does not have these effects. */
+  async presetWrite(i, p) {
+    if (p.fx) { const bad = fxProblem(p.fx); if (bad) throw new DeviceError(bad); }
+    await this.presetSet(i, p);
+    if (!this.hasFx) return fxUsed(p.fx);
+    const fx = p.fx ?? fxDefaults(), old = !this.fx11 && fxNew(fx);
+    await this.fxPut(i, this.fx11 ? fx : fxForOld(fx));
+    return old;
+  }
+  /** Looper command. Returns { ok, state, pos, len (seconds), level, undo, redo }. ok = false: the pedal did not do it, the state is still valid. */
+  async loop(action = LOOP.QUERY, value = 0) {
+    this._needFx();
+    if (!(Number.isInteger(action) && action >= 0 && action <= 5)) throw new DeviceError('Unknown looper command');
+    if (action === LOOP.LEVEL && !(Number.isInteger(value) && value >= 0 && value <= 100)) throw new DeviceError('Looper level must be 0 to 100');
+    const r = await this.request(0x1b, [action, value >> 7, value & 0x7f], 1500);
+    if (r[4] !== 0x5b || r.length < 14) throw new DeviceError('Unexpected response to LOOP');
+    return { ok: r[5] === 0, state: r[6], pos: ((r[7] << 7) | r[8]) / 10, len: ((r[9] << 7) | r[10]) / 10, level: r[11], undo: !!(r[12] & 1), redo: !!(r[12] & 2) };
+  }
+
+  async presetSelect(i) { const r = await this.request(0x13, [i], 1500); if (r[4] !== 0x53 || r[5] !== 0) throw new DeviceError('The device did not accept the preset change'); }
+  async presetCapture(i) { const r = await this.request(0x15, [i], 1500); if (r[4] !== 0x55 || r[5] !== 0) throw new DeviceError('The device did not store the sound in this slot'); }
   async presetCommit() {
     const r = await this.request(0x14, [], 4000);
     if (r[4] !== 0x54) throw new DeviceError('Unexpected response to COMMIT');
@@ -127,20 +194,33 @@ export class Ge150 {
 
   async set(blk, par, value) {
     const r = await this.request(0x10, [blk, par, (value >> 7) & 0x7f, value & 0x7f], 1000);
-    if (r[4] !== 0x50 || r[5] !== 0) throw new DeviceError(`Geraet lehnt Einstellung ab (${r[5]})`);
+    if (r[4] !== 0x50 || r[5] !== 0) throw new DeviceError(`The device does not accept this setting (${r[5]})`);
   }
   /** Device settings (SGET). tuner: {hz, conf} while the tuner runs on the device. */
   async settings() {
     const r = await this.request(0x16, [], 1000);
     if (r[4] !== 0x56) throw new DeviceError('Unexpected response to SGET');
     const d = r.subarray(5, r.length - 1);
-    return {
+    // Drums (docs/DRUMS.md): only in replies of 19 bytes; patterns 0 = this UI firmware has them, but the DSP firmware is too old
+    this.drums = d.length >= 19 ? { on: !!d[13], pattern: d[14], bpm: (d[15] << 7) | d[16], level: d[17], patterns: d[18] } : null;
+    this.lastSettings = {
       eqOn: !!d[0], cabR: d[1], pedalIn: !!d[2], midiSendOff: !!(d[3] & 1), midiRecvOff: !!(d[3] & 2), midiCcOff: !!(d[3] & 4), cabOff: !!(d[3] & 8), bigDisplay: !!(d[3] & 16),
       midiCh: d[4], pedalMode: !!d[5], view: d[6], nCab: d[7], tuner: d[11] ? { hz: ((d[8] << 7) | d[9]) / 10, conf: d[10] } : null,
       inputLevel: d.length > 12 ? d[12] - 20 : null,      // dB, null = firmware before GD32 v0.24
+      drums: this.drums,                                  // null = firmware before GD32 v0.25
     };
+    return this.lastSettings;
+  }
+  /** Why a drum setting must not be sent to this device, or null. Checked before every send, so older firmware never sees the new ids. */
+  drumProblem(id, value) {
+    const d = this.drums;
+    if (!d || !d.patterns) return 'Drums need newer firmware on the pedal';
+    if (!Number.isInteger(value)) return 'Not a whole number';
+    const [lo, hi, what] = { [SET.DRUM_ON]: [0, 1, 'On/off'], [SET.DRUM_PATTERN]: [0, d.patterns - 1, 'Pattern'], [SET.DRUM_TEMPO]: [DRUM.BPM_MIN, DRUM.BPM_MAX, 'Tempo'], [SET.DRUM_LEVEL]: [0, DRUM.LEVEL_MAX, 'Level'] }[id];
+    return value < lo || value > hi ? `${what} must be ${lo} to ${hi}` : null;
   }
   async setSetting(id, value) {
+    if (id >= SET.DRUM_ON && id <= SET.DRUM_LEVEL) { const bad = this.drumProblem(id, value); if (bad) throw new DeviceError(bad); }
     const r = await this.request(0x17, [id, (value >> 7) & 0x7f, value & 0x7f], id === 10 ? 4000 : 1500);
     if (r[4] !== 0x57 || r[5] !== 0) throw new DeviceError(`The device does not accept this setting (${id})`);
   }
@@ -224,7 +304,7 @@ export class Ge150 {
           if (got !== want) throw new DeviceError('Firmware in flash differs from the image (CRC)');
           return { crc: want };
         }
-      } catch (e) { if (e instanceof DeviceError && /weicht/.test(e.message)) throw e; }
+      } catch (e) { if (e instanceof DeviceError && /differs from the image/.test(e.message)) throw e; }
       await new Promise((r) => setTimeout(r, 1000));
     }
     throw new DeviceError('The RT does not come back after the update');
@@ -288,7 +368,7 @@ export class Ge150 {
         try { await this._attach(); const v = await this.ping(); return { crc: want, version: v }; } catch (e) { /* port not back yet */ }
         await new Promise((r) => setTimeout(r, 1000));
       }
-      throw new DeviceError('The device does not come back after the update. Use update mode to recover (see below).');
+      throw new DeviceError('The device does not come back after the update. Use update mode to recover (Install page).');
     } finally { this.restarting = false; }
   }
 
@@ -299,13 +379,13 @@ export class Ge150 {
     if (info.userStart !== PACK_ADDR) throw new DeviceError('Unexpected user area in the device');
     for (let off = 0; off < pack.length; off += 4096) {
       const r = await this.rt(0x10, u32(PACK_ADDR + off), 6000);
-      if (r.status) throw new DeviceError(`Erasing at 0x${(PACK_ADDR + off).toString(16)} fehlgeschlagen (${r.status})`);
+      if (r.status) throw new DeviceError(`Erasing at 0x${(PACK_ADDR + off).toString(16)} failed (${r.status})`);
       progress('Erasing', Math.min(1, (off + 4096) / pack.length));
     }
     for (let off = 0; off < pack.length; off += 256) {
       const chunk = Array.from(pack.subarray(off, off + 256));
       const r = await this.rt(0x11, [...u32(PACK_ADDR + off), ...chunk], 6000);
-      if (r.status) throw new DeviceError(`Writing at 0x${(PACK_ADDR + off).toString(16)} fehlgeschlagen (${r.status})`);
+      if (r.status) throw new DeviceError(`Writing at 0x${(PACK_ADDR + off).toString(16)} failed (${r.status})`);
       progress('Writing', Math.min(1, (off + 256) / pack.length));
     }
     progress('Verifying', 1);

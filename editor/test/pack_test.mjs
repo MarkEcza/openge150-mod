@@ -1,12 +1,12 @@
 // Vergleich: JS-Paketbau gegen tools/make_pack.py (Python) mit Demo-Modell und Demo-IR
-import { readFileSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parseNam } from '../js/nam.js';
 import { readWav, prepareIr } from '../js/wav.js';
 import { buildPack } from '../js/pack.js';
 import { enc7, dec7, crc16, crc32 } from '../js/codec.js';
 
-const root = new URL('../../', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../../', import.meta.url));
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 

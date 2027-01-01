@@ -15,7 +15,7 @@ function findLite(nam) {
       const m = s.model;
       if (m.architecture === 'WaveNet' && m.config.layers[0].channels === 3) return [m, top];
     }
-    throw new NamError('Kein 3-Kanal-Teilmodell (A2-Lite) in diesem Container');
+    throw new NamError('No 3-channel submodel (A2-Lite) in this container');
   }
   if (nam.architecture === 'WaveNet') return [nam, top];
   throw new NamError(`Unsupported architecture "${nam.architecture}" (A2 / SlimmableContainer required)`);
@@ -25,22 +25,22 @@ function checkLite(m) {
   const c = m.config, errs = [];
   if (c.layers.length !== 1) throw new NamError('Expected exactly one layer array');
   const l = c.layers[0];
-  if (l.channels !== 3 || (l.bottleneck ?? 3) !== 3) errs.push('Kanaele/Bottleneck != 3');
-  if (l.input_size !== 1 || l.condition_size !== 1) errs.push('Input-/Condition-Groesse != 1');
-  if (!same(l.kernel_sizes, A2_K)) errs.push('Kernelgroessen weichen ab');
-  if (!same(l.dilations, A2_D)) errs.push('Dilations weichen ab');
+  if (l.channels !== 3 || (l.bottleneck ?? 3) !== 3) errs.push('channels/bottleneck are not 3');
+  if (l.input_size !== 1 || l.condition_size !== 1) errs.push('input/condition size is not 1');
+  if (!same(l.kernel_sizes, A2_K)) errs.push('different kernel sizes');
+  if (!same(l.dilations, A2_D)) errs.push('different dilations');
   for (const a of l.activation || []) {
     if (a.type !== 'LeakyReLU' || Math.abs((a.negative_slope ?? 0) - 0.01) > 1e-7) { errs.push('Activation is not LeakyReLU(0.01)'); break; }
   }
   const h = l.head || {};
-  if (h.out_channels !== 1 || h.kernel_size !== 16 || !h.bias) errs.push('Head != 3->1 K16 mit Bias');
-  if (l.head1x1 && l.head1x1.active) errs.push('head1x1 aktiv');
-  if (l.layer1x1 && l.layer1x1.active === false) errs.push('layer1x1 inaktiv');
-  for (const [k, v] of Object.entries(l)) if (k.endsWith('_film') && v && v.active) errs.push(`${k} aktiv`);
-  if ((l.gating_mode || []).some((g) => g !== 'none')) errs.push('Gating verwendet');
-  if ((l.groups_input ?? 1) !== 1 || (l.groups_input_mixin ?? 1) !== 1) errs.push('Gruppierte Faltungen');
-  if (m.weights.length !== NWEIGHTS_LITE) errs.push(`${m.weights.length} Gewichte, erwartet ${NWEIGHTS_LITE}`);
-  if (Math.round(m.sample_rate ?? 48000) !== 48000) errs.push(`Samplerate ${m.sample_rate} != 48000`);
+  if (h.out_channels !== 1 || h.kernel_size !== 16 || !h.bias) errs.push('head is not 3->1 K16 with bias');
+  if (l.head1x1 && l.head1x1.active) errs.push('head1x1 active');
+  if (l.layer1x1 && l.layer1x1.active === false) errs.push('layer1x1 inactive');
+  for (const [k, v] of Object.entries(l)) if (k.endsWith('_film') && v && v.active) errs.push(`${k} active`);
+  if ((l.gating_mode || []).some((g) => g !== 'none')) errs.push('uses gating');
+  if ((l.groups_input ?? 1) !== 1 || (l.groups_input_mixin ?? 1) !== 1) errs.push('grouped convolutions');
+  if (m.weights.length !== NWEIGHTS_LITE) errs.push(`${m.weights.length} weights, expected ${NWEIGHTS_LITE}`);
+  if (Math.round(m.sample_rate ?? 48000) !== 48000) errs.push(`sample rate ${m.sample_rate}, expected 48000`);
   if (errs.length) throw new NamError('Not an A2-Lite model: ' + errs.join('; '));
 }
 

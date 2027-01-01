@@ -1,68 +1,91 @@
-import { Ge150, BLK, SET, DeviceError, midiSupported } from './midi.js';
-import { parseNam, NamError } from './nam.js';
-import { readWav, prepareIr, WavError } from './wav.js';
+import { Ge150, BLK, SET, NotFoundError } from './midi.js';
+import { parseNam } from './nam.js';
+import { readWav, prepareIr } from './wav.js';
 import { buildPack, MAX_PROFILES, PACK_ADDR, USER_END } from './pack.js';
 import * as t3k from './tone3000.js';
-import { HID_FILTER, HidUpdater, flashGd32, parseMr, restoreOriginal, buildInstall, installOpen } from './update.js';
-import { extractMr } from './extract.js';
+import { initInstaller } from './installer.js';
+import { initEffects, initLooper, initDrums, tiles } from './panels.js';
+import { initControls, draw as put, pad } from './controls.js';
+import { cabFace, eqBand, eqScope, eqValue, EQ_BANDS, gateScope, gateValue, svg } from './scope.js';
+import { History, blocksOn, changes, fitSound, kinds, soundOf, surprise } from './sound.js';
+import { makeBackup, parseBackup, N_PRESETS } from './backup.js';
+import { browserSupport, midiNotFoundHelp, midiBlockedHelp, olderThan } from './support.js';
 import { ask } from './dialog.js';
 
 const $ = (id) => document.getElementById(id);
 const dev = new Ge150();
-let st = null, busy = false, namesKey = '', uploading = false;
-const lastEdit = {};
+const support = browserSupport(navigator, globalThis.isSecureContext !== false);
+let st = null, busy = false, namesKey = '', uploading = false, demo = false, siteFw = null;
+const fwVer = () => (dev.version ? `${dev.version.major}.${dev.version.minor}` : '?');
+const lastEdit = {};                                                  // control id -> time of the last edit
+const fresh = (id) => Date.now() - (lastEdit[id] || 0) <= 800, touch = (id) => { lastEdit[id] = Date.now(); if (SOUND_ID.test(id)) soundEdited(id); };
+const SOUND_ID = /^(x\w*\d|[ag]\d|ampOn|gateOn|eqOn|cabR|pedalOn|pedalTgt|model|ir)$/;     // controls that belong to the sound of a preset, for undo
 
-// ---------- Hinweise ----------
+// ---------- Messages ----------
 function log(msg) {
   const el = $('log'), t = new Date().toLocaleTimeString();
   el.textContent += `${t}  ${msg}\n`;
   if (el.textContent.length > 20000) el.textContent = el.textContent.slice(-12000);
   el.scrollTop = el.scrollHeight; $('logLast').textContent = msg;
 }
-function notice(msg, kind = 'error') { const n = $('notice'); n.textContent = msg; n.className = kind === 'info' ? 'info' : ''; n.hidden = !msg; if (msg) log((kind === 'info' ? '' : 'ERROR: ') + msg.split('\n')[0]); }
+const mk = (tag, text = '', cls = '') => { const e = document.createElement(tag); e.textContent = text; e.className = cls; return e; };
+/** Text of a live region, changed only when it differs, so that screen readers do not repeat it with every poll. */
+const say = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+/** Message above the page. kind: error, warn or info. steps: what to try next, action: { label, run } for a button. An empty msg removes it. */
+function notice(msg, kind = 'error', { steps = [], action = null } = {}) {
+  const n = $('notice'), body = mk('div');
+  n.hidden = !msg; n.className = kind;
+  if (!msg) return n.replaceChildren();
+  body.append(mk('p', msg));
+  if (steps.length) { const ul = mk('ul'); ul.append(...steps.map((t) => mk('li', t))); body.append(ul); }
+  if (action) { const b = mk('button', action.label, 'small-btn'); b.onclick = () => { notice(''); action.run(); }; body.append(b); }
+  const x = mk('button', '\u00d7', 'close'); x.setAttribute('aria-label', 'Close message'); x.onclick = () => notice('');
+  n.replaceChildren(body, x);
+  log((kind === 'error' ? 'ERROR: ' : '') + msg.split('\n')[0]);
+}
 const fail = (e) => { console.error(e); notice(e.message || String(e)); };
+/** Help from support.js, with a button to the other way of connecting where that is the likely cause. */
+function showHelp({ text, steps, action }) {
+  notice(text, 'error', { steps, action: { installer: { label: 'Open the installer', run: () => openTab('firmware') }, edit: { label: 'Connect to edit sounds', run: () => connect() } }[action] ?? null });
+}
 
-// ---------- Bibliothek (im Browser gespeichert) ----------
+// ---------- Library (stored in this browser) ----------
 const b64 = (u8) => btoa(String.fromCharCode(...u8));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 let lib = { models: [], irs: [] };
-try { lib = JSON.parse(localStorage.getItem('ge150_lib')) || lib; } catch { /* leer */ }
+try { lib = JSON.parse(localStorage.getItem('ge150_lib')) || lib; } catch { /* empty */ }
 const saveLib = () => { try { localStorage.setItem('ge150_lib', JSON.stringify(lib)); } catch { notice('The library could not be saved in the browser (storage full?)'); } };
 
 function addModel(m) {
-  if (lib.models.length >= MAX_PROFILES) throw new Error(`Maximal ${MAX_PROFILES} Modelle`);
+  if (lib.models.length >= MAX_PROFILES) throw new Error(`The library holds at most ${MAX_PROFILES} models`);
   lib.models.push({ name: m.name.slice(0, 39), w: b64(new Uint8Array(m.weights.buffer)), trimDb: m.trimDb, loud: m.loudness });
 }
 function addIr(name, ir) {
-  if (lib.irs.length >= MAX_PROFILES) throw new Error(`Maximal ${MAX_PROFILES} IRs`);
+  if (lib.irs.length >= MAX_PROFILES) throw new Error(`The library holds at most ${MAX_PROFILES} IRs`);
   lib.irs.push({ name: name.slice(0, 39), t: b64(new Uint8Array(ir.taps.buffer)), norm: ir.norm });
 }
 
 function renderLib() {
   const row = (kind, i, name, info, n) => {
-    const li = document.createElement('li');
-    li.innerHTML = `<span class="n"></span><small>${info}</small><button data-a="up">↑</button><button data-a="down">↓</button><button data-a="ren">Name</button><button data-a="del">✕</button>`;
-    li.querySelector('.n').textContent = `${i + 1}. ${name}`;
-    li.onclick = (e) => {
-      const a = e.target.dataset?.a; if (!a) return;
-      const arr = lib[kind];
-      if (a === 'del') arr.splice(i, 1);
-      if (a === 'up' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
-      if (a === 'down' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
-      if (a === 'ren') return ask({ title: kind === 'models' ? 'Rename model' : 'Rename IR', text: 'Up to 39 characters.', ok: 'Rename', input: { value: arr[i].name, max: 39 } }).then((nn) => { if (nn?.trim()) { arr[i].name = nn.trim(); saveLib(); renderLib(); } });
-      saveLib(); renderLib();
+    const li = mk('li'), btn = (text, label, off, run) => { const b = mk('button', text); b.setAttribute('aria-label', `${label} ${name}`); b.title = label; b.disabled = off; b.onclick = run; return b; };
+    const arr = lib[kind], done = () => { saveLib(); renderLib(); }, swap = (k) => () => { [arr[i], arr[k]] = [arr[k], arr[i]]; done(); };
+    const rename = async () => {
+      const nn = await ask({ title: kind === 'models' ? 'Rename model' : 'Rename IR', text: 'Up to 39 characters. The pedal shows fewer.', ok: 'Rename', input: { value: name, max: 39 } });
+      if (nn?.trim()) { arr[i].name = nn.trim(); done(); }
     };
+    const remove = () => { const [x] = arr.splice(i, 1); done(); notice(`"${name}" removed from the library.`, 'info', { action: { label: 'Undo', run: () => { arr.splice(i, 0, x); done(); } } }); };
+    li.append(mk('span', String(i + 1), 'num'), mk('span', name, 'n'), mk('small', info), btn('\u2191', 'Move up', i === 0, swap(i - 1)), btn('\u2193', 'Move down', i === n - 1, swap(i + 1)), btn('Rename', 'Rename', false, rename), btn('\u00d7', 'Remove', false, remove));
     return li;
   };
   for (const [kind, ul, cnt] of [['models', $('listModels'), $('cntModels')], ['irs', $('listIrs'), $('cntIrs')]]) {
-    ul.replaceChildren();
-    lib[kind].forEach((x, i) => ul.append(row(kind, i, x.name, kind === 'models' ? `Trim ${x.trimDb >= 0 ? '+' : ''}${x.trimDb.toFixed(1)} dB` : '560 Taps')));
-    if (!lib[kind].length) ul.innerHTML = '<li class="empty">leer</li>';
-    cnt.textContent = `(${lib[kind].length}/${MAX_PROFILES})`;
+    ul.replaceChildren(...lib[kind].map((x, i) => row(kind, i, x.name, kind === 'models' ? `${x.trimDb >= 0 ? '+' : ''}${x.trimDb.toFixed(1)} dB` : '', lib[kind].length)));
+    if (!lib[kind].length) ul.append(mk('li', kind === 'models' ? 'No models yet. Add a .nam file, or the demo.' : 'No IRs yet. Add a .wav file, or the demo.', 'empty'));
+    cnt.textContent = `${lib[kind].length} of ${MAX_PROFILES}`;
   }
   let size = 0;
   try { size = currentPack().length; } catch { /* too large */ }
-  $('packInfo').textContent = lib.models.length || lib.irs.length ? `Pack: ${(size / 1024).toFixed(1)} KB of ${((USER_END - PACK_ADDR) / 1024).toFixed(0)} KB` : 'Nothing in the library yet.';
+  $('packInfo').textContent = !lib.models.length ? 'Add at least one model first.' : `${(size / 1024).toFixed(0)} of ${((USER_END - PACK_ADDR) / 1024).toFixed(0)} KB used.${dev.connected ? '' : ' Connect the pedal to upload.'}`;
+  showOnPedal();
   $('btnUpload').disabled = !dev.connected || uploading || !lib.models.length;
 }
 
@@ -73,16 +96,17 @@ function currentPack() {
 }
 
 async function addNamText(text, name) { addModel(parseNam(text, name)); }
-async function addFiles(files, kind) {
+async function addFiles(files) {
   const errs = [];
-  for (const f of files) {
+  // by name (2 before 10): presets refer to positions, and the browser hands files over in no fixed order
+  for (const f of [...files].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))) {
     try {
-      if (kind === 'nam') await addNamText(await f.text(), f.name.replace(/\.nam$/i, ''));
+      if (/\.(nam|json)$/i.test(f.name)) await addNamText(await f.text(), f.name.replace(/\.nam$/i, ''));
       else addIr(f.name.replace(/\.wav$/i, ''), prepareIr(readWav(await f.arrayBuffer())));
     } catch (e) { errs.push(`${f.name}: ${e.message}`); }
   }
   saveLib(); renderLib();
-  notice(errs.join('\n'));
+  notice(errs.length ? 'Not added:' : '', 'error', { steps: errs });
 }
 
 async function loadDemo() {
@@ -90,10 +114,9 @@ async function loadDemo() {
     // hosted site: demo/ next to index.html; from the project folder (editor/): ../demo/
     const base = (await fetch('demo/A2.nam', { method: 'HEAD' }).catch(() => null))?.ok ? 'demo/' : '../demo/';
     const [nam, wav] = await Promise.all([fetch(base + 'A2.nam').then((r) => { if (!r.ok) throw new Error('demo/A2.nam not found (start the editor from the project folder)'); return r.text(); }), fetch(base + 'demo_cab.wav').then((r) => r.arrayBuffer())]);
-    lib = { models: [], irs: [] };
     await addNamText(nam, 'NAM A2 Demo');
     addIr('Demo Cab', prepareIr(readWav(wav)));
-    saveLib(); renderLib(); notice('Demo added to the library. Use "Upload to device" to transfer it.', 'info');
+    saveLib(); renderLib(); notice('Demo model and cab added to the library.', 'info');
   } catch (e) { fail(e); }
 }
 
@@ -101,192 +124,222 @@ async function loadDemo() {
 const dB = (v, lo, span) => `${lo + Math.floor((v * span) / 100)}dB`;
 // The six knobs of the device display: same order, names and values (GD32 main.c: knob_lbl, draw_knob_ex)
 const KNOBS = [
-  { id: 'a0', blk: BLK.AMP, par: 0, label: 'Gain', sw: 'ampOn', fmt: String, tip: (v) => `${((v / 100 - 0.5) * 40).toFixed(1)} dB` },
-  { id: 'g0', blk: BLK.NS, par: 0, label: 'Gate', sw: 'gateOn', fmt: (v) => dB(v, -80, 60), tip: () => 'Noise gate threshold' },
-  ...['Bass', 'Mid', 'Treb'].map((label, i) => ({ id: `a${i + 1}`, blk: BLK.AMP, par: i + 1, label, sw: 'eqOn', fmt: String, tip: (v) => `${((v / 100 - 0.5) * 24).toFixed(1)} dB` })),
-  { id: 'a5', blk: BLK.AMP, par: 5, label: 'Volume', sw: null, fmt: (v) => dB(v, -36, 36), tip: () => 'Level of this preset' },
+  { id: 'a0', blk: BLK.AMP, par: 0, label: 'Gain', sw: 'ampOn', def: 50, fmt: String, tip: (v) => `${((v / 100 - 0.5) * 40).toFixed(1)} dB` },
+  { id: 'g0', blk: BLK.NS, par: 0, label: 'Gate', sw: 'gateOn', def: 42, fmt: (v) => dB(v, -80, 60), tip: () => 'Noise gate threshold' },
+  ...['Bass', 'Mid', 'Treb'].map((label, i) => ({ id: `a${i + 1}`, blk: BLK.AMP, par: i + 1, label, sw: 'eqOn', def: 50, fmt: String, tip: (v) => `${((v / 100 - 0.5) * 24).toFixed(1)} dB` })),
+  { id: 'a5', blk: BLK.AMP, par: 5, label: 'Level', sw: null, def: 80, fmt: (v) => dB(v, -36, 36), tip: () => 'Level of this preset' },
 ];
 // Stored in the preset, but without a knob on the device
-const EXTRA_AMP = [{ id: 'a4', blk: BLK.AMP, par: 4, label: 'Presence', fmt: (v) => `${((v / 100 - 0.5) * 24).toFixed(0)} dB` }];
-const EXTRA_GATE = [{ id: 'g1', blk: BLK.NS, par: 1, label: 'Release', fmt: (v) => `${(20 + 4.8 * v).toFixed(0)} ms` }, { id: 'g2', blk: BLK.NS, par: 2, label: 'Depth', fmt: (v) => `${(10 + 0.7 * v).toFixed(0)} dB` }];
-const ctl = {};                                                       // id -> {show(v)}
+const EXTRA_AMP = [{ id: 'a4', blk: BLK.AMP, par: 4, label: 'Presence', def: 50, fmt: (v) => `${((v / 100 - 0.5) * 24).toFixed(0)} dB` }];
+const EXTRA_GATE = [{ id: 'g1', blk: BLK.NS, par: 1, label: 'Release', def: 35, fmt: (v) => `${(20 + 4.8 * v).toFixed(0)} ms` }, { id: 'g2', blk: BLK.NS, par: 2, label: 'Depth', def: 60, fmt: (v) => `${(10 + 0.7 * v).toFixed(0)} dB` }];
+const { knob, ctl } = initControls({ touch });                         // ctl: id -> { value(), show(v), on(bool), label(text), turn(v), nudge(d) }
+const setKnob = (id, v) => { if (!fresh(id)) ctl[id]?.show(v); };
+const knobStates = () => { for (const c of KNOBS) ctl[c.id].on(!c.sw || $(c.sw).checked); ctl.a4.on($('eqOn').checked); for (const id of ['g1', 'g2']) ctl[id].on($('gateOn').checked); };      // grey while the block is off, like on the device
 
-function bindControl(c, inp, show) {
-  let timer = null;
-  const edit = () => { show(+inp.value); lastEdit[c.id] = Date.now(); clearTimeout(timer); timer = setTimeout(() => dev.set(c.blk, 2 + c.par, +inp.value).catch(fail), 30); };
-  inp.addEventListener('input', edit);
-  ctl[c.id] = { show: (v) => { inp.value = v; show(v); } };
-  show(50);
-  return (v) => { v = Math.max(0, Math.min(100, Math.round(v))); if (v !== +inp.value) { inp.value = v; edit(); } };
-}
+function bindToggle(id, blk) { $(id).addEventListener('change', () => { touch(id); dev.set(blk, 0, $(id).checked ? 1 : 0).catch(fail); }); }
+function setToggle(id, v) { if (!fresh(id)) $(id).checked = v; }
 
-function sliders(host, defs) {
-  host.replaceChildren();
-  for (const c of defs) {
-    const div = document.createElement('div');
-    div.className = 'sl';
-    div.innerHTML = `<span>${c.label}</span><input type="range" min="0" max="100" value="50" aria-label="${c.label}"><output></output>`;
-    host.append(div);
-    const out = div.querySelector('output');
-    bindControl(c, div.querySelector('input'), (v) => { out.textContent = c.fmt(v); });
-  }
-}
-
-/** Round knobs like on the display: drag up/down, mouse wheel, or arrow keys (a hidden range input takes the focus). */
-function knobs(host, defs) {
-  const ARC = 'M8.21 35.79A19.5 19.5 0 1 1 35.79 35.79';                // -135 .. +135 degrees
-  host.replaceChildren();
-  for (const c of defs) {
-    const div = document.createElement('div');
-    div.className = 'knob';
-    div.innerHTML = `<span class="kl">${c.label}</span><svg viewBox="0 0 44 44" aria-hidden="true"><path class="ring" d="${ARC}"/><path class="val" pathLength="100" d="${ARC}"/><circle class="disc" cx="22" cy="22" r="17.5"/><circle class="dot" cx="22" cy="9" r="2"/></svg><output></output><input type="range" min="0" max="100" value="50" aria-label="${c.label}">`;
-    host.append(div);
-    const inp = div.querySelector('input'), out = div.querySelector('output'), val = div.querySelector('.val'), dot = div.querySelector('.dot');
-    const turn = bindControl(c, inp, (v) => {
-      out.textContent = c.fmt(v); div.title = c.tip(v);
-      val.setAttribute('stroke-dasharray', `${v} 200`); dot.setAttribute('transform', `rotate(${-135 + 2.7 * v} 22 22)`);
-    });
-    let drag = null;
-    div.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); inp.focus(); div.setPointerCapture(e.pointerId); drag = { y: e.clientY, v: +inp.value }; });
-    div.addEventListener('pointermove', (e) => { if (drag) turn(drag.v + (drag.y - e.clientY) / 2); });
-    for (const ev of ['pointerup', 'pointercancel']) div.addEventListener(ev, () => { drag = null; });
-    div.addEventListener('wheel', (e) => { e.preventDefault(); if (e.deltaY) turn(+inp.value - Math.sign(e.deltaY)); }, { passive: false });
-    ctl[c.id].on = (on) => div.classList.toggle('dim', !on);
-  }
-}
-const setSlider = (id, v) => { if (Date.now() - (lastEdit[id] || 0) > 800) ctl[id]?.show(v); };
-const knobStates = () => { for (const c of KNOBS) ctl[c.id].on(!c.sw || $(c.sw).checked); };      // grey while the block is off, like on the device
-
-function bindToggle(id, blk) { $(id).addEventListener('change', () => { lastEdit[id] = Date.now(); dev.set(blk, 0, $(id).checked ? 1 : 0).catch(fail); }); }
-function setToggle(id, v) { if (Date.now() - (lastEdit[id] || 0) > 800) $(id).checked = v; }
-
-function bindSelect(id, blk) { $(id).addEventListener('change', () => { lastEdit[id] = Date.now(); dev.set(blk, 1, +$(id).value).catch(fail); }); }
-
+/** Front of an amp head: six different grilles, so that neighbours in the list look different */
+const ampFace = (i) => { const k = i % 6, l = []; for (let n = 0; n < 9; n++) l.push(k === 1 ? `M${40 + 40 * n} 58V128` : k === 2 ? `M30 ${60 + 9 * n}H370` : k === 3 ? `M${10 + 40 * n} 128L${50 + 40 * n} 58` : k === 4 ? `M${40 + 40 * n} 58L${20 + 40 * n} 93L${40 + 40 * n} 128` : k === 5 && n % 2 ? `M30 ${60 + 9 * n}H370` : `M30 ${64 + 7 * n}H370`); return `<rect class="sf" x="20" y="14" width="360" height="122" rx="10"/><rect class="sg" x="20" y="14" width="360" height="122" rx="10"/><path class="sg" d="${l.join('')}"/>${[0, 1, 2, 3, 4].map((n) => `<circle class="sd" cx="${70 + 65 * n}" cy="36" r="8"/>`).join('')}`; };
+const markPick = (host, cur) => [...host.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === cur)));
+let names = { models: [], irs: [] };                                  // on the pedal
+function pickModel(i) { if (!names.models[i]) return; touch('model'); if (st) { st.ampType = i; showChain(st); } markPick($('modelList'), i); dev.set(BLK.AMP, 1, i).catch(fail); }
+function pickIr(i) { if (!names.irs[i]) return; touch('ir'); if (st) { st.cabType = i; showChain(st); } markPick($('irList'), i); dev.set(BLK.CAB, 1, i).catch(fail); }
 async function refreshNames(s) {
   const key = `${s.nAmp}/${s.nCab}`;
   if (key === namesKey) return;
-  namesKey = key;
-  const fill = async (sel, kind, n, empty) => {
-    sel.replaceChildren();
-    if (!n) { sel.append(new Option(empty, '0')); sel.disabled = true; return; }
-    sel.disabled = false;
-    for (let i = 0; i < n; i++) sel.append(new Option(`${i + 1}. ${await dev.name(kind, i)}`, String(i)));
-  };
-  await fill($('model'), 0, s.nAmp, '(no model on the device)');
-  await fill($('ir'), 1, s.nCab, '(no IR on the device)');
-  const cr = $('cabR');
-  cr.replaceChildren(new Option('Same as left', '0'));
-  for (let i = 0; i < s.nCab; i++) cr.append(new Option(`${i + 1}. ${await dev.name(1, i)}`, String(i + 1)));
+  const get = async (kind, n) => { const a = []; for (let i = 0; i < n; i++) a.push(await dev.name(kind, i)); return a; };
+  names = { models: await get(0, s.nAmp), irs: await get(1, s.nCab) }; namesKey = key;
+  tiles(mk, $('modelList'), names.models.map((name, i) => ({ name, art: ampFace(i), keep: true })), 'No model on the pedal. The guitar passes through without an amp.', pickModel);
+  tiles(mk, $('irList'), names.irs.map((name) => ({ name, art: cabFace(name), keep: true })), 'No impulse response on the pedal.', pickIr);
+  $('cabR').replaceChildren(new Option('Same as left', '0'), ...names.irs.map((n, i) => new Option(`${i + 1}. ${n}`, String(i + 1))));
+  showOnPedal();
+}
+function showOnPedal() {
+  $('onPedal').hidden = !dev.connected || !namesKey;
+  for (const [id, list] of [['devModels', names.models], ['devIrs', names.irs]]) $(id).replaceChildren(...(list.length ? list.map((n) => mk('li', n)) : [mk('li', 'None', 'empty')]));
 }
 
 // ---------- Device settings, tuner ----------
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-let tunerOn = false, pollTick = 0;
-const showInLevel = () => { const v = +$('inLevel').value; $('inLevelV').textContent = `${v > 0 ? '+' : ''}${v} dB`; };
+let tunerOn = false, pollTick = 0, readAll = false;
+const showInLevel = () => { const v = +$('inLevel').value, t = `${v > 0 ? '+' : ''}${v} dB`; $('inLevelV').textContent = $('inLevelEcho').textContent = t; $('nInV').textContent = v ? `Level ${t}` : 'Guitar'; };
+function showTunerState(on) {
+  tunerOn = on;
+  $('tunBtn').textContent = on ? 'Stop tuner' : 'Start tuner'; $('tunBox').hidden = !on;
+  $('tunerDot').hidden = !on; $('tunerBar').hidden = !on || curTab === 'tuner'; drumUi.sync();
+}
+const setTuner = (on) => dev.setSetting(SET.TUNER, on ? 1 : 0).catch(() => notice(on ? 'The pedal did not start the tuner. Close open menus on the pedal (SYSTEM, name editor or model list) and try again.' : 'The pedal did not stop the tuner. Press any key on the pedal.'));
 function showSettings(g) {
-  const fresh = (id) => Date.now() - (lastEdit[id] || 0) > 800;
   setToggle('eqOn', g.eqOn); setToggle('midiSend', !g.midiSendOff); setToggle('midiRecv', !g.midiRecvOff); setToggle('midiCc', !g.midiCcOff); setToggle('bigDisplay', g.bigDisplay);
-  if (fresh('cabR')) $('cabR').value = String(g.cabR);
-  if (fresh('pedalTgt')) $('pedalTgt').value = g.pedalIn ? '1' : '0';
-  if (fresh('midiCh')) $('midiCh').value = String(g.midiCh);
+  if (!fresh('cabR')) $('cabR').value = String(g.cabR);
+  if (!fresh('pedalTgt')) $('pedalTgt').value = g.pedalIn ? '1' : '0';
+  if (!fresh('midiCh')) $('midiCh').value = String(g.midiCh);
   $('inLevel').disabled = g.inputLevel === null;
-  if (g.inputLevel === null) $('inLevelV').textContent = 'needs UI firmware v0.24';
-  else if (fresh('inLevel')) { $('inLevel').value = String(g.inputLevel); showInLevel(); }
-  showChain(st, g);
-  tunerOn = g.view === 2;
-  $('tunBtn').textContent = tunerOn ? 'Stop tuner' : 'Start tuner'; $('tunBox').hidden = !tunerOn;
+  if (g.inputLevel === null) $('inLevelV').textContent = $('inLevelEcho').textContent = 'needs UI firmware v0.24';
+  else if (!fresh('inLevel')) { $('inLevel').value = String(g.inputLevel); showInLevel(); }
+  if (st) showChain(st);
+  showTunerState(g.view === 2);
+  showFeatures();
   if (tunerOn) {
     const note = $('tunNote'), needle = $('tunNeedle');
     if (g.tuner && g.tuner.hz >= 16.4) {
       const n = Math.round(12 * Math.log2(g.tuner.hz / 440) + 57), ref = 440 * 2 ** ((n - 57) / 12), cents = 1200 * Math.log2(g.tuner.hz / ref);
       note.textContent = `${NOTES[((n % 12) + 12) % 12]}${Math.floor(n / 12)}`; note.className = Math.abs(cents) <= 4 ? 'ok' : '';
       needle.style.left = `${50 + Math.max(-50, Math.min(50, cents))}%`; needle.className = Math.abs(cents) <= 4 ? 'ok' : '';
-      $('tunHz').textContent = `${g.tuner.hz.toFixed(1)} Hz · ${cents >= 0 ? '+' : ''}${cents.toFixed(1)} cent`;
+      $('tunHz').textContent = `${g.tuner.hz.toFixed(1)} Hz · ${cents >= 0 ? '+' : ''}${cents.toFixed(1)} cents`;
     } else { note.textContent = '--'; note.className = ''; needle.style.left = '50%'; $('tunHz').textContent = ''; }
   }
+}
+
+/** Effects, looper and drums need UI firmware v0.25 and DSP firmware v0.5. Without them their blocks are hidden and the reason is shown. */
+function showFeatures() {
+  const d = dev.drums, drums = !!d?.patterns, fx = dev.hasFx;
+  for (const b of [0, 1, 2, 3, 4]) { $('nFx' + b).hidden = !fx; if (!fx) $('panel-x' + b).hidden = true; }
+  $('nLoop').hidden = !fx; $('nDrum').hidden = !drums; if (!fx) $('panel-loop').hidden = true; if (!drums) $('panel-drums').hidden = true;
+  $('chain').classList.toggle('basic', !fx && !drums);
+  if (selBlock && $(BLOCKS[selBlock]).hidden) selectBlock('amp');
+  if (drums) drumUi.show(d); else drumUi.forget();
+  if (!fx) { fxUi.forget(); loopUi.forget(); }
+  let why = '';
+  if (!d) why = `Effects, looper and drums need UI firmware v0.25 and DSP firmware v0.5. This pedal runs UI v${fwVer()}, so they are not shown.`;
+  else if (!drums) why = st?.rtOk ? 'Effects, looper and drums need DSP firmware v0.5. The UI firmware of this pedal has them, but its DSP firmware is older.' : 'Effects, looper and drums appear when the DSP of the pedal has started.';
+  else if (!fx && dev.fxProbed) why = 'This pedal has drums, but it did not answer the question about effects and looper. Connect again to repeat it.';
+  if (why && !drums && st?.rtOk !== false && siteFw) why += olderThan(siteFw.gd32.version, '0.25') || olderThan(siteFw.rt.version, '0.5') ? ` The firmware offered on this page (UI v${siteFw.gd32.version}, DSP v${siteFw.rt.version}) does not have them either, so installing it does not help.` : ` This page offers UI v${siteFw.gd32.version} and DSP v${siteFw.rt.version} under Install & restore.`;
+  $('missing').hidden = !why; $('missing').textContent = why;
 }
 
 const pct = (db) => `${Math.max(0, Math.min(100, ((db + 60) / 60) * 100)).toFixed(1)}%`;
 function showStatus(s) {
   st = s;
-  $('mIn').style.width = pct(s.inDb); $('mOut').style.width = pct(s.outDb);
-  $('tIn').textContent = s.inDb <= -59.5 ? '–' : `${s.inDb.toFixed(0)} dB`; $('tOut').textContent = s.outDb <= -59.5 ? '–' : `${s.outDb.toFixed(0)} dB`;
+  $('mIn').style.setProperty('--l', pct(s.inDb)); $('mOut').style.setProperty('--l', pct(s.outDb));
+  $('tIn').textContent = s.inDb <= -59.5 ? '\u2013' : `${s.inDb.toFixed(0)} dB`; $('tOut').textContent = s.outDb <= -59.5 ? '\u2013' : `${s.outDb.toFixed(0)} dB`;
+  $('chain').style.setProperty('--in', String(Math.max(0, Math.min(1, (s.inDb + 60) / 45)).toFixed(2))); $('chain').style.setProperty('--out', String(Math.max(0, Math.min(1, (s.outDb + 60) / 45)).toFixed(2)));   // light on the cables
+  levels.push(s.inDb); if (levels.length > 80) levels.shift();
   $('clip').className = 'led' + (s.clip ? ' bad' : '');
   $('gateLed').textContent = s.gateOn ? (s.gateOpen ? 'open' : 'closed') : 'off'; $('gateLed').className = 'led' + (s.gateOn && s.gateOpen ? ' on' : '');
   setToggle('ampOn', s.ampOn); setToggle('gateOn', s.gateOn); setToggle('cabOn', s.cabOn); setToggle('pedalOn', s.pedalMode);
-  s.amp.forEach((v, j) => setSlider(`a${j}`, v)); s.gate.forEach((v, j) => setSlider(`g${j}`, v));
-  if (Date.now() - (lastEdit.model || 0) > 800) $('model').value = String(s.ampType);
-  if (Date.now() - (lastEdit.ir || 0) > 800) $('ir').value = String(s.cabType);
-  knobStates(); markCurrentPreset(); presetInfo(); showChain(s, null);
-  $('pedalVal').textContent = s.pedalMode ? `${Math.round((s.pedal / 4095) * 100)} %` : '';
-  const chip = $('connState');
-  if (!s.rtOk) { chip.textContent = 'Device connected, DSP starting …'; chip.className = 'chip warn'; }
-  else if (!s.hasModel) { chip.textContent = s.hasPack ? 'Connected, model does not fit' : 'Connected, no model (bypass)'; chip.className = 'chip warn'; }
-  else { chip.textContent = 'Connected'; chip.className = 'chip on'; }
+  s.amp.forEach((v, j) => setKnob(`a${j}`, v)); s.gate.forEach((v, j) => setKnob(`g${j}`, v));
+  if (!fresh('model')) markPick($('modelList'), s.ampType);
+  if (!fresh('ir')) markPick($('irList'), s.cabType);
+  knobStates(); markCurrentPreset(); presetInfo(); showChain(s);
+  const pfx = fxUi.pedal(); $('pedalFx').hidden = !pfx; $('pedalFx').textContent = pfx ? `In this preset the pedal controls the ${pfx} in the FX block. It does not change the volume.` : '';
+  $('pedalVal').textContent = s.pedalMode || pfx ? `${Math.round((s.pedal / 4095) * 100)} %` : '';
+  const [text, cls] = !s.rtOk ? ['Connected, DSP starting …', 'warn'] : !s.hasModel ? [s.hasPack ? 'Connected, model does not fit' : 'Connected, no model (bypass)', 'warn'] : [demo ? 'Demo' : 'Connected', 'on'];
+  say('connState', text); $('connState').className = 'chip ' + cls;
 }
 
 async function poll() {
-  if (busy || uploading || bulk || !dev.connected) return;
+  if (dev.connected) loopUi.tick();
+  if (busy || uploading || bulk || applying || !dev.connected) return;
   busy = true;
   try {
-    const s = await dev.status(); await refreshNames(s); showStatus(s);
-    if (tunerOn || ++pollTick % 5 === 0) showSettings(await dev.settings());
+    const before = st, s = await dev.status(), changed = !before || before.preset !== s.preset || (before.presetDirty && !s.presetDirty), n = force ? 0 : ++pollTick % 5, all = force; force = false;
+    if (before && before.preset >= 0 && before.preset !== s.preset) { past.clear(); endTry(); setCompare(null); }
+    await refreshNames(s); showStatus(s);
+    if (tunerOn || changed || n === 0) {
+      await dev.settings();
+      if (s.rtOk && dev.canProbeFx) { await dev.probeFx(); readAll ||= dev.hasFx; }        // the DSP firmware is known now: presets have effects
+      showSettings(dev.lastSettings);
+    }
+    if (dev.hasFx && (changed || all || n === 2)) fxUi.show(await dev.fxGet());
+    if (dev.hasFx) await loopUi.poll(curTab === 'edit', fresh('knob'));
+    if (!applying) { past.rest(sound(), Date.now()); showHistory(); }
   } catch (e) { if (dev.connected) console.warn(e); } finally { busy = false; }
+  if (readAll && dev.connected) { readAll = false; loadPresets(); }
 }
 
-// ---------- Tabs, Offline-Bildschirm ----------
-const TABS = ['edit', 'files', 'settings', 'firmware'], NEEDS_DEVICE = ['edit', 'settings'];
+// ---------- Pages, start screen ----------
+const TABS = ['edit', 'tuner', 'files', 'settings', 'firmware'], NEEDS_DEVICE = ['edit', 'tuner', 'settings'];
 let curTab = 'edit';
 function showTab(t) {
   if (!TABS.includes(t)) t = 'edit';
   curTab = t;
-  for (const x of TABS) $('page-' + x).hidden = x !== t || (NEEDS_DEVICE.includes(x) && !dev.connected);
-  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
-  $('offlineScreen').hidden = !(NEEDS_DEVICE.includes(t) && !dev.connected);
+  const start = NEEDS_DEVICE.includes(t) && !dev.connected;
+  for (const x of TABS) $('page-' + x).hidden = x !== t || start;
+  document.querySelectorAll('.tab').forEach((b) => { const on = b.dataset.tab === t; b.classList.toggle('active', on); if (on) { b.setAttribute('aria-current', 'page'); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else b.removeAttribute('aria-current'); });
+  $('offlineScreen').hidden = !start;
+  $('btnConnect').hidden = start || demo; $('btnConnect').textContent = dev.connected ? 'Reconnect' : 'Connect';
   $('sidebar').hidden = !(t === 'edit' && dev.connected);
+  $('tunerBar').hidden = !tunerOn || t === 'tuner';
   document.body.classList.toggle('offline', !dev.connected);
-  if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
+  if (location.hash.slice(1) !== t) globalThis.history.replaceState(null, '', '#' + t);
 }
-document.querySelectorAll('.tab').forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
-window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+function openTab(t) {
+  if (t !== curTab && $('notice').className === 'info' && !$('notice').querySelector?.('.small-btn')) notice(''); // a confirmation belongs to the page it came from
+  showTab(t); $('main').scrollTop = 0;
+}
+document.querySelectorAll('.tab').forEach((b) => { b.onclick = () => openTab(b.dataset.tab); });
+window.addEventListener('hashchange', () => { if (location.hash.slice(1) !== 'main') openTab(location.hash.slice(1)); });
 
-// signal chain: click a block -> its panel
-function selectPanel(name) {
-  for (const p of ['gate', 'amp', 'cab', 'pedal']) $('panel-' + p).hidden = p !== name;
-  document.querySelectorAll('#chain .node').forEach((n) => n.classList.toggle('sel', n.dataset.panel === name && (name !== 'amp' || n.id === (selNode || 'nAmp'))));
+// signal chain: a block opens its panel on the work area below the board
+const BLOCKS = { in: 'nIn', gate: 'nGate', x0: 'nFx0', x1: 'nFx1', amp: 'nAmp', eq: 'nEq', cab: 'nCab', x2: 'nFx2', x3: 'nFx3', x4: 'nFx4', loop: 'nLoop', drums: 'nDrum', out: 'nOut' };
+let selBlock = 'amp';
+function selectBlock(name) {
+  selBlock = name;
+  for (const [b, id] of Object.entries(BLOCKS)) {
+    $('panel-' + b).hidden = b !== name; $(id).classList.toggle('sel', b === name);
+    $(id).querySelector('.open').setAttribute('aria-expanded', String(b === name));
+  }
 }
-let selNode = 'nAmp';
-document.querySelectorAll('#chain .node').forEach((n) => { n.onclick = () => { selNode = n.id; selectPanel(n.dataset.panel); }; });
-function showChain(s, g) {
+for (const [b, id] of Object.entries(BLOCKS)) $(id).querySelector('.open').onclick = () => {
+  selectBlock(b); if (st) showChain(st);
+  if (window.matchMedia('(max-width: 1099px)').matches) $('bench').scrollIntoView({ block: 'nearest' });
+};
+function showChain(s) {
   const node = (id, on, txt) => { $(id).classList.toggle('on', !!on); $(id + 'V').textContent = txt; };
-  node('nGate', s.gateOn, s.gateOn ? (s.gateOpen ? 'open' : 'closed') : 'off');
-  node('nAmp', s.ampOn, s.ampOn ? (s.hasModel ? 'on' : 'no model') : 'off');
-  if (g) node('nEq', g.eqOn, g.eqOn ? 'on' : 'off');
-  node('nCab', s.cabOn, s.cabOn ? 'on' : 'off');
-  node('nPedal', s.pedalMode, s.pedalMode ? `${Math.round((s.pedal / 4095) * 100)} %` : 'off');
+  const eq = EQ_BANDS.map((b) => ctl[b.id].value()), cab = names.irs[s.cabType];
+  node('nGate', $('gateOn').checked, !$('gateOn').checked ? '' : s.gateOpen ? 'Open' : 'Muting'); $('nGate').classList.toggle('shut', $('gateOn').checked && !s.gateOpen);
+  node('nAmp', $('ampOn').checked, names.models[s.ampType] ?? 'No model');
+  node('nEq', $('eqOn').checked, eq.join(' / '));
+  node('nCab', $('cabOn').checked, cab ?? 'No IR');
+  node('nOut', true, s.pedalMode && !fxUi.pedal() ? `Pedal ${Math.round((s.pedal / 4095) * 100)} %` : '');
+  put($('scAmp'), svg(ampFace(s.ampType), true)); put($('scCab'), svg(cabFace(cab), true)); put($('scEq'), svg(eqScope(eq))); put($('sbEq'), svg(eqScope(eq, true)));
+  if (selBlock === 'gate') put($('sbGate'), svg(gateScope(levels, ctl.g0.value())));
 }
+const levels = [];                                                       // input level of the last seconds
+pad($('sbGate'), (x, y) => ctl.g0.turn(gateValue(y)));
+let eqDrag = 0;
+pad($('sbEq'), (x, y, start) => { if (start) eqDrag = eqBand(x); ctl[EQ_BANDS[eqDrag].id].turn(eqValue(y)); });
 
-// ---------- Aktionen ----------
+// ---------- Connection ----------
 async function connect(access) {
+  if (!access && !support.midi) return notice('This browser cannot talk to the pedal (no WebMIDI). Open this page in Chrome or Edge on a computer.');
   notice('');
   try {
     const v = await dev.connect(access);
-    log(`connected, GD32 v${v.major}.${v.minor}`);
-    $('btnConnect').textContent = 'Reconnect';
-    $('connState').textContent = `Connected (GD32 v${v.major}.${v.minor})`; $('connState').className = 'chip on';
-    if (v.major === 0 && v.minor < 20) notice(`GD32 firmware v${v.major}.${v.minor}: tuner, device settings and per-preset extras need v0.20 or newer. Update it on this site ("UI firmware (GD32) over USB").`, 'info');
-    namesKey = ''; showTab(curTab); renderLib(); poll(); loadPresets();
-  } catch (e) { fail(e); $('connState').textContent = 'Not connected'; $('connState').className = 'chip off'; showTab(curTab); }
+    log(`connected, UI firmware (GD32) v${fwVer()}`);
+    $('connState').textContent = 'Connected'; $('connState').className = 'chip on'; $('connState').title = `UI firmware v${fwVer()}`; $('fwGdInfo').textContent = `on this pedal: v${fwVer()}`;
+    if (v.major === 0 && v.minor < 20) notice(`UI firmware v${fwVer()}: tuner, device settings and per-preset extras need v0.20 or newer. You can update it under Install & restore, "Update a pedal that already runs OpenGE150".`, 'warn');
+    for (const k in lastEdit) delete lastEdit[k];
+    st = null; namesKey = ''; pollTick = 0; presets = []; renderPresets();
+    showTab(NEEDS_DEVICE.includes(curTab) ? curTab : 'edit'); renderLib();
+    await poll();                                                     // status, settings and the one question about effects, before the presets are read
+    if (!presets.length && !bulk) loadPresets();
+  } catch (e) {
+    offline();
+    if (e instanceof NotFoundError) { console.warn(e.message); showHelp(midiNotFoundHelp(e.ports)); }
+    else if (/^(NotAllowed|Security)Error$/.test(e.name)) { console.warn(e); showHelp(midiBlockedHelp()); }
+    else fail(e);
+  }
 }
-dev.onDisconnect = () => { $('connState').textContent = 'Not connected'; $('connState').className = 'chip off'; showTab(curTab); renderLib(); notice('Connection to the device lost.'); };
+function offline() {
+  $('connState').textContent = 'Not connected'; $('connState').className = 'chip off'; $('fwGdInfo').textContent = '';
+  namesKey = ''; drumUi.forget(); fxUi.forget(); loopUi.forget(); showTunerState(false); showTab(curTab); renderLib();
+}
+dev.onDisconnect = () => { offline(); notice('The connection to the pedal was lost.', 'error', { steps: ['Check that the pedal is on and the USB-B cable sits firmly, then connect again.'] }); };
+// the names of sounds/real/, so that the sounds of the library fit
+const DEMO_AMPS = ['Twin Clean', 'Magna Warm', 'AC15 Chime', 'Shirley Crunch', 'JCM Crunch', 'Splawn Lead', '5152 Lead', '6505 Boosted', 'dUg Bass'];
+const DEMO_CABS = ['combo-1x12', 'open-2x12', '1960vb-4x12', 'jcm800-4x12', 'mesa-4x12', 'ex412-4x12', 'bass-abm', 'twin-2x12', 'mf280b-4x12', 'custom-4x12', 'bass-trace', 'flat-no-cab'];
 async function startDemo() {
   const sim = await import('./sim.js');
-  sim.simSetup(); $('demoBanner').hidden = false; log('demo mode: simulated device');
-  await connect(sim.simAccess());
+  demo = true; sim.simSetup({ version: [0, 28], models: DEMO_AMPS, irs: DEMO_CABS }); $('demoBanner').hidden = false; log('demo mode: simulated device');
+  await connect(sim.simAccess()); installer.refresh();
 }
 
+// ---------- Uploads ----------
 async function upload() {
-  if (!await ask({ title: 'Upload to device?', text: ['The models and IRs on the device are replaced by this list.', 'Audio drops out briefly while uploading.'], ok: 'Upload' })) return;
+  if (!await ask({ title: 'Upload to pedal?', text: ['The models and IRs on the pedal are replaced by this list.', 'Audio drops out briefly while uploading.'], ok: 'Upload' })) return;
   uploading = true; $('btnUpload').disabled = true; $('prog').hidden = false; notice('');
   try {
     const pack = currentPack();
@@ -305,8 +358,8 @@ async function updateFirmware(file) {
   uploading = true; $('fwProg').hidden = false; notice('');
   try {
     await dev.updateFirmware(img, (phase, f) => { $('fwProg').value = f; $('fwText').textContent = phase; });
-    $('fwText').textContent = 'Done, the RT is running the new image';
-    namesKey = ''; notice('RT firmware installed and confirmed by CRC.', 'info');
+    $('fwText').textContent = 'Done, the DSP is running the new image';
+    namesKey = ''; notice('DSP firmware installed and confirmed by CRC. Connect again to see its features.', 'info');
   } catch (e) { fail(e); $('fwText').textContent = 'Failed'; }
   uploading = false; $('fwProg').hidden = true; renderLib();
 }
@@ -319,256 +372,322 @@ async function updateGd32(file) {
   uploading = true; $('fwGdProg').hidden = false; notice('');
   try {
     const r = await dev.updateGd32(img, (phase, f) => { $('fwGdProg').value = f; $('fwGdText').textContent = phase; });
-    $('fwGdText').textContent = `Done, GD32 firmware v${r.version.major}.${r.version.minor} is running`;
-    namesKey = ''; notice('GD32 firmware installed and confirmed by CRC.', 'info');
+    $('fwGdText').textContent = `Done, UI firmware v${r.version.major}.${r.version.minor} is running`; $('fwGdInfo').textContent = `on this pedal: v${fwVer()}`;
+    namesKey = ''; notice('UI firmware installed and confirmed by CRC. Connect again to see its features.', 'info');
   } catch (e) { fail(e); $('fwGdText').textContent = 'Failed'; }
   uploading = false; $('fwGdProg').hidden = true; renderLib();
 }
-
-// ---------- Update mode (USB-HID): GD32 firmware and restoring the original ----------
-let upDev = null, up = null;
-const hidOk = () => 'hid' in navigator;
-function updUi() {
-  const c = !!up;
-  $('updState').textContent = c ? 'Connected (update mode)' : 'Not connected'; $('updState').className = 'chip ' + (c ? 'on' : 'off');
-  $('updInst').disabled = !c; $('updGd').disabled = !c; $('updMr').disabled = !c;
-  $('updConnect').textContent = c ? 'Reconnect' : 'Connect update mode';
-}
-async function updConnect() {
-  if (!hidOk()) return notice('This browser does not support WebHID. Please use Chrome or Edge.');
-  try {
-    const list = await navigator.hid.requestDevice({ filters: [HID_FILTER] });
-    if (!list.length) return;
-    if (up) { up.close(); try { await upDev.close(); } catch { /* schon zu */ } }
-    upDev = list[0];
-    if (!upDev.opened) await upDev.open();
-    up = new HidUpdater(upDev); notice('');
-  } catch (e) { up = null; fail(e); }
-  updUi();
-}
-async function updRun(btn, job) {                                   // Fortschritt steht neben dem Knopf, der den Vorgang gestartet hat
-  const prog = $(btn + 'Prog'), text = $(btn + 'Text');
-  for (const b of ['updInst', 'updGd', 'updMr']) $(b + 'Text').textContent = '';
-  prog.hidden = false; prog.value = 0; notice('');
-  $('updInst').disabled = $('updGd').disabled = $('updMr').disabled = $('updConnect').disabled = true;
-  try {
-    await job((phase, f) => { prog.value = f; text.textContent = phase; });
-    text.textContent = 'Done. Switch the device off and on again.';
-    notice('Flashing finished. Switch the device off and on again (without holding the foot switches).', 'info');
-  } catch (e) { fail(e); text.textContent = 'Failed. Switch the device off, start update mode again (hold both foot switches), reconnect and retry.'; }
-  if (up) { up.close(); up = null; }                                // der Bootloader nimmt pro Einschalten nur eine Sitzung an
-  prog.hidden = true; $('updConnect').disabled = false; updUi();
-}
-$('updConnect').onclick = updConnect;
-// Extractor: .mr aus dem Mooer-Download speichern (braucht kein Geraet)
-$('exPick').onclick = () => $('fileEx').click();
-$('fileEx').onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  notice(''); $('exText').textContent = 'Reading …';
-  try {
-    const { mr, version } = await extractMr(new Uint8Array(await f.arrayBuffer()));
-    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([mr], { type: 'application/octet-stream' }));
-    a.href = url; a.download = `MOOER_GE150${version ? '_' + version : ''}.mr`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
-    $('exText').textContent = version ? `Original firmware ${version}, checksum verified. Saved as ${a.download}.` : `Saved as ${a.download}. This is not a package we know (V1.3.7, V1.3.8), so it could not be verified.`;
-  } catch (err) { fail(err); $('exText').textContent = 'Failed'; }
-};
-async function loadOpenFw() {                                        // editor/firmware/, erzeugt von tools/make_webfw.py
-  const get = async (n) => { const r = await fetch('firmware/' + n, { cache: 'no-cache' }); if (!r.ok) throw new Error(`Could not load firmware/${n} from this site`); return r; };
-  const manifest = await (await get('manifest.json')).json();
-  const bin = async (n) => new Uint8Array(await (await get(n)).arrayBuffer());
-  return { manifest, gd32: await bin(manifest.gd32.file), rt: await bin(manifest.rt.file) };
-}
-// Version shown above the install button: from the same manifest that the installation uses
-(async () => {
-  try {
-    const r = await fetch('firmware/manifest.json', { cache: 'no-cache' }); if (!r.ok) return;
-    const m = await r.json();
-    $('updVer').textContent = `Installs UI firmware v${m.gd32.version} and DSP firmware v${m.rt.version}.`; $('updVer').hidden = false;
-  } catch { /* the install button reports a missing firmware itself */ }
-})();
-$('updInst').onclick = async () => {
-  if (!up) return;
-  let parts, m;
-  try { const fw = await loadOpenFw(); m = fw.manifest; parts = await buildInstall(fw); } catch (err) { return fail(err); }
-  if (!up) return notice('The device was disconnected. Nothing was written.');
-  if (!await ask({ title: 'Install OpenGE150?', text: [`Writes both chips: UI v${m.gd32.version}, DSP v${m.rt.version}. This replaces the Mooer firmware and erases a loaded model pack.`, 'To go back later you need the firmware download from Mooer.'], warn: 'Do not switch the device off or unplug it meanwhile.', ok: 'Install' })) return;
-  if (!up) return notice('The device was disconnected. Nothing was written.');
-  updRun('updInst', (p) => installOpen(up, parts, p));
-};
-$('updGd').onclick = () => $('fileUpdGd').click();
-$('fileUpdGd').onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f || !up) return;
-  const img = new Uint8Array(await f.arrayBuffer());
-  if (!await ask({ title: 'Flash UI firmware?', text: `${f.name} (${(img.length / 1024).toFixed(1)} KB)`, warn: 'Do not switch the device off or unplug it meanwhile.', ok: 'Flash' })) return;
-  if (!up) return notice('The device was disconnected. Nothing was written.');
-  updRun('updGd', (p) => flashGd32(up, img, p));
-};
-$('updMr').onclick = () => $('fileUpdMr').click();
-$('fileUpdMr').onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f || !up) return;
-  let pkg, version;
-  try { const x = await extractMr(new Uint8Array(await f.arrayBuffer())); version = x.version; pkg = parseMr(x.mr); } catch (err) { return fail(err); }
-  if (!up) return notice('The device was disconnected. Nothing was written.');
-  const withRt = $('updRt').checked;
-  const what = withRt ? 'the UI firmware AND the DSP firmware' : 'the UI firmware only';
-  if (!await ask({ title: `Restore original Mooer firmware${version ? ' ' + version : ''}?`, text: [`Writes ${what} from ${f.name}.`, withRt && 'The OpenGE150 DSP firmware and your model pack will be removed.', !version && 'Careful: this is not a package we know (V1.3.7, V1.3.8). It may be modified or damaged.'], warn: 'Do not switch the device off or unplug it meanwhile.', ok: 'Restore' })) return;
-  if (!up) return notice('The device was disconnected. Nothing was written.');
-  updRun('updMr', (p) => restoreOriginal(up, pkg, withRt, p));
-};
-if (hidOk()) navigator.hid.addEventListener('disconnect', (e) => { if (upDev && e.device === upDev) { up = null; updUi(); } });
-updUi();
 
 async function fromTone3000Callback() {
   let cb;
   try { cb = await t3k.handleCallback(); } catch (e) { return fail(e); }
   if (!cb || cb.canceled) return;
+  showTab('files');
   try {
     const models = await t3k.listModels(cb.toneId, cb.token);
     if (!models.length) return notice('This tone has no A2 models.');
     const errs = []; let n = 0;
     for (const m of models) {
-      try { await addNamText(await t3k.downloadModel(m.model_url, cb.token), m.name); n++; } catch (e) { errs.push(`${m.name}: ${e.message}`); if (e.message.startsWith('Der Download')) break; }
+      try { await addNamText(await t3k.downloadModel(m.model_url, cb.token), m.name); n++; } catch (e) { errs.push(`${m.name}: ${e.message}`); if (e.message.startsWith('The download')) break; }
     }
     saveLib(); renderLib();
-    notice(`${n} model(s) added from TONE3000.${errs.length ? '\n' + errs.join('\n') : ''}`, errs.length ? 'error' : 'info');
+    notice(`${n} ${n === 1 ? 'model' : 'models'} added from TONE3000.`, errs.length ? 'error' : 'info', { steps: errs });
   } catch (e) { fail(e); }
 }
 
 // ---------- Presets ----------
+// dev.presetRead / presetWrite carry a whole preset, with its effects if the pedal has them.
 let presets = [], uncommitted = false, bulk = false;
-const N_PRESETS = 32;
 
+async function readPresets() { const a = []; for (let i = 0; i < N_PRESETS; i++) a.push(await dev.presetRead(i)); return a; }
 async function loadPresets() {
   bulk = true;
-  try {
-    presets = [];
-    for (let i = 0; i < N_PRESETS; i++) presets.push(await dev.presetGet(i));
-    renderPresets();
-  } catch (e) { fail(e); } finally { bulk = false; }
+  try { presets = await readPresets(); renderPresets(); } catch (e) { fail(e); } finally { bulk = false; }
 }
-
 function presetInfo() {
-  const parts = [];
-  if (st?.presetDirty) parts.push('Device: current preset modified');
-  if (uncommitted) parts.push('not stored in the device');
-  $('presetInfo').textContent = parts.join(' · ');
+  say('presetInfo', uncommitted ? 'Changed presets are not stored yet. They are gone when you switch off.' : '');
   $('presetCommit').disabled = !dev.connected || !uncommitted;
 }
+const presetNum = (i) => String(i + 1).padStart(2, '0');
+
+async function renamePreset(i) {
+  // The pedal reloads the current preset when it is written, so an unsaved sound is stored in it first.
+  const dirty = () => st?.preset === i && st.presetDirty;
+  const nn = await ask({ title: `Rename preset ${presetNum(i)}`, text: ['Up to 16 characters.', dirty() && 'This also stores the changes you made to its sound.'], ok: 'Rename', input: { value: presets[i].name, max: 16 } });
+  if (nn === null) return;
+  try {
+    if (dirty()) await dev.presetCapture(i);
+    const p = { ...(await dev.presetRead(i)), name: nn.slice(0, 16) };   // read again: it may have been saved on the pedal meanwhile
+    await dev.presetWrite(i, p); presets[i] = p; uncommitted = true; renderPresets();
+  } catch (e) { fail(e); }
+}
+/** Store the current sound in slot i, with its effects (not yet in the flash of the pedal). The slot keeps its name. */
+async function capturePreset(i) {
+  const name = presets[i].name;
+  await dev.presetCapture(i); presets[i] = await dev.presetRead(i);
+  if (presets[i].name !== name) { presets[i].name = name; await dev.presetWrite(i, presets[i]); }
+}
+async function selectPreset(i) {
+  const was = st, mine = st?.presetDirty && !trying ? sound() : null;     // unsaved changes: they can be brought back
+  try {
+    await dev.presetSelect(i); forgetEdits(); if (st) st = { ...st, preset: -1 };
+    past.clear(); endTry(); setCompare(null); force = true; togglePresets(false);
+    if (mine && was.preset >= 0) toast(`Your changes to ${presetNum(was.preset)} ${presets[was.preset]?.name || ''} were not saved.`, 'Bring back', async () => { await dev.presetSelect(was.preset); forgetEdits(); await setSound(mine, soundOf(presets[was.preset])); });
+  } catch (e) { fail(e); }
+}
+function togglePresets(open) { $('sidebar').classList.toggle('open', open); $('presetToggle').setAttribute('aria-expanded', String(open)); }
+
+const dots = (p) => { const d = mk('span', '', 'dots'); d.setAttribute('aria-hidden', 'true'); const on = blocksOn(p); d.append(...['gate', 'fx', 'drive', 'amp', 'mod', 'delay', 'reverb'].map((k) => mk('i', '', on.includes(k) ? 'on' : ''))); d.title = `On: ${on.join(', ') || 'nothing'}`; return d; };
+const KINDS = [['', 'All'], ['amp', 'With amp'], ['fx', 'Effects only'], ['synth', 'Synth'], ['foot', 'Foot pedal']];
+let kind = '', library = null, libOn = false;
+const wanted = (p, text) => { const q = $('search').value.trim().toLowerCase(); return (!q || text.toLowerCase().includes(q)) && (!kind || kinds(p).includes(kind)); };
+$('kindBar').replaceChildren(...KINDS.map(([k, text]) => { const b = mk('button', text); b.onclick = () => { kind = k; markPick($('kindBar'), KINDS.findIndex((x) => x[0] === k)); renderPresets(); renderLibrary(); }; return b; }));
+markPick($('kindBar'), 0);
 
 function renderPresets() {
-  const ol = $('presetList'), q = $('search').value.trim().toLowerCase();
-  ol.replaceChildren();
+  const ol = $('presetList'), rows = [];
   presets.forEach((p, i) => {
-    const num = String(i + 1).padStart(2, '0');
-    if (q && !`${num} ${p.name}`.toLowerCase().includes(q)) return;
-    const li = document.createElement('li');
-    li.dataset.i = i;
-    li.innerHTML = `<span class="num">${num}</span><span class="nm"></span><button data-a="ren" title="rename">&#9998;</button><button data-a="cap" title="store the current sound in this slot">&#10515;</button>`;
-    li.querySelector('.nm').textContent = p.name || '';
-    const rename = async () => {
-      const nn = await ask({ title: `Rename preset ${num}`, text: 'Up to 16 characters.', ok: 'Rename', input: { value: presets[i].name, max: 16 } });
-      if (nn === null) return;
-      try { presets[i] = { ...presets[i], name: nn.slice(0, 16) }; await dev.presetSet(i, presets[i]); uncommitted = true; presetInfo(); renderPresets(); } catch (e) { fail(e); }
+    const num = presetNum(i);
+    if (!wanted(p, `${num} ${p.name}`)) return;
+    const li = mk('li'), pick = mk('button', '', 'pick'), cap = mk('button', '\u2913', 'act');
+    li.dataset.i = i; li.draggable = true;
+    pick.append(mk('span', num, 'num'), p.name ? mk('span', p.name, 'n') : mk('span', 'No name', 'n none'), dots(p));
+    pick.onclick = () => selectPreset(i); pick.ondblclick = () => renamePreset(i);
+    pick.onkeydown = (e) => { if (e.key === 'F2') renamePreset(i); if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const to = i + (e.key === 'ArrowUp' ? -1 : 1); if (to >= 0 && to < presets.length) swapPresets(i, to).then(() => $('presetList').children[to]?.children[0]?.focus()); } };
+    pick.title = 'Click to play it. Drag it onto another one to swap them (Alt + arrow key). F2 renames.';
+    cap.title = 'Store the current sound here'; cap.setAttribute('aria-label', `Store the current sound in preset ${num}`);
+    cap.onclick = async () => {
+      if (i !== st?.preset && !await ask({ title: `Store the current sound in preset ${num}?`, text: `This replaces the sound of ${p.name ? `"${p.name}"` : 'that preset'}. Its name stays.`, ok: 'Replace' })) return;
+      try { await capturePreset(i); uncommitted = true; renderPresets(); log(`stored the current sound in preset ${num}`); } catch (e) { fail(e); }
     };
-    li.ondblclick = (e) => { if (!e.target.dataset?.a) rename(); };
-    li.onclick = async (e) => {
-      const a = e.target.dataset?.a;
-      try {
-        if (a === 'ren') return rename();
-        if (a === 'cap') {
-          await dev.presetCapture(i);
-          presets[i] = { ...(await dev.presetGet(i)), name: presets[i].name };
-          await dev.presetSet(i, presets[i]);
-          uncommitted = true; presetInfo(); log(`stored the current sound in preset ${num}`);
-        } else await dev.presetSelect(i);
-      } catch (err) { fail(err); }
-    };
-    ol.append(li);
+    li.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-preset', String(i)); e.dataTransfer.effectAllowed = 'move'; });
+    li.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-preset')) { e.preventDefault(); li.classList.add('over'); } });
+    li.addEventListener('dragleave', () => li.classList.remove('over'));
+    li.addEventListener('drop', (e) => { e.preventDefault(); li.classList.remove('over'); const from = e.dataTransfer.getData('text/x-preset'); if (from !== '' && +from !== i) swapPresets(+from, i); });
+    li.append(pick, cap); rows.push(li);
   });
+  ol.replaceChildren(...rows);
+  if (!rows.length) ol.append(mk('li', presets.length ? 'No preset like this.' : 'Reading the presets \u2026', 'empty'));
   markCurrentPreset();
   presetInfo();
 }
+async function swapPresets(a, b) {
+  if (st?.presetDirty && (st.preset === a || st.preset === b)) return toast('Save your changes to this preset first, then move it.');
+  if (bulk) return;
+  bulk = true;
+  try {
+    const [pa, pb] = [await dev.presetRead(a), await dev.presetRead(b)];   // read again: they may have been saved on the pedal meanwhile
+    await dev.presetWrite(a, pb); await dev.presetWrite(b, pa); presets[a] = pb; presets[b] = pa; uncommitted = true;
+    if (st?.preset === a || st?.preset === b) { await dev.presetSelect(st.preset === a ? b : a); forgetEdits(); past.clear(); force = true; }   // the sound that plays moves along
+    toast(`${presetNum(a)} and ${presetNum(b)} swapped. "Store all in pedal" keeps it.`, 'Undo', () => swapPresets(a, b));
+  } catch (e) { fail(e); } finally { bulk = false; renderPresets(); }
+}
+
+// ---------- The sound as a whole: undo, compare, trying out ----------
+const past = new History();
+let applying = false, force = false, trying = null, comparing = null;       // trying: { before, name } while a library sound plays; comparing: the user's own sound while the stored one plays
+const forgetEdits = () => { for (const k in lastEdit) delete lastEdit[k]; };
+const sound = () => ({
+  ampOn: $('ampOn').checked, model: st?.ampType ?? 0, gateOn: $('gateOn').checked, eqOn: $('eqOn').checked, ir: st?.cabType ?? 0, cabR: +$('cabR').value || 0, pedalOn: $('pedalOn').checked, pedalIn: $('pedalTgt').value === '1',
+  amp: [0, 1, 2, 3, 4, 5].map((j) => ctl[`a${j}`].value()), gate: [0, 1, 2].map((j) => ctl[`g${j}`].value()), fx: fxUi.record(),
+});
+function soundEdited(id) { if (comparing) { past.back.push(comparing); setCompare(null); } past.edit(id, Date.now()); showHistory(); }
+function showHistory() { const ok = dev.connected && !applying; $('undo').disabled = !ok || !past.back.length; $('redo').disabled = !ok || !past.forth.length; $('compare').disabled = !ok || (!st?.presetDirty && !comparing) || !presets[st?.preset]; }
+/** Sends only what differs. from: what the pedal has now. */
+async function setSound(to, from = sound()) {
+  if (applying) return;
+  applying = true;
+  try {
+    for (const [k, ...a] of changes(from, to)) {
+      if (k === 'fx') await dev.fxSet(...a);
+      else if (k === 'amp' || k === 'gate') await dev.set(k === 'amp' ? BLK.AMP : BLK.NS, 2 + a[0], a[1]);
+      else if (k === 'cabR') await dev.setSetting(SET.CAB_R, a[0]); else if (k === 'pedalIn') await dev.setSetting(SET.PEDAL_TARGET, a[0] ? 1 : 0); else if (k === 'pedalOn') await dev.setPedalMode(a[0]);
+      else await dev.set(...{ ampOn: [BLK.AMP, 0], model: [BLK.AMP, 1], gateOn: [BLK.NS, 0], eqOn: [BLK.EQ, 0], ir: [BLK.CAB, 1] }[k], +a[0]);
+    }
+  } catch (e) { fail(e); } finally { applying = false; force = true; forgetEdits(); }
+}
+const stepBack = async (redo) => { if (applying) return; if (comparing) setCompare(null); const s = past[redo ? 'redo' : 'undo'](sound(), Date.now()); if (s) await setSound(s); showHistory(); };
+function setCompare(mine) { comparing = mine; $('compare').setAttribute('aria-pressed', String(!!mine)); $('compare').textContent = mine ? 'Back to mine' : 'Hear stored'; }
+async function compare() {
+  if (applying || $('compare').disabled) return;
+  const mine = comparing; if (mine) { setCompare(null); return setSound(mine); }
+  const now = sound(); setCompare(now); await setSound(soundOf(presets[st.preset]));
+}
+async function useSound(next) { const now = sound(); setCompare(null); past.mark(now, next, Date.now()); await setSound(next, now); }
+$('undo').onclick = () => stepBack(false); $('redo').onclick = () => stepBack(true); $('compare').onclick = compare;
+$('surprise').onclick = () => {
+  if (applying || !st) return;
+  if (!dev.hasFx) return toast('This needs a pedal with effects (DSP firmware v0.5).');
+  return useSound({ ...sound(), fx: surprise(dev.fx11) });
+};
+
+// ---------- Sound library: play a sound without storing it ----------
+const endTry = () => { trying = null; $('tryBar').hidden = true; for (const li of $('libList').children) li.classList.remove('cur'); };
+const LIB = [['presets-synth-bank.json', 'Synths, arpeggios and textures'], ['presets-all.json', 'Amps'], ['presets-effects-only.json', 'Effects only, for a real amp']];
+async function loadLibrary() {
+  if (library) return;
+  $('libList').replaceChildren(mk('li', 'Reading the library \u2026', 'empty'));
+  const got = [];
+  for (const [file, title] of LIB) for (const base of ['sounds/', '../sounds/real/']) { const r = await fetch(base + file).catch(() => null); if (r?.ok) { got.push({ title, list: parseBackup(JSON.stringify(await r.json())).presets }); break; } }   // website: sounds/, project folder: ../sounds/real/
+  library = got; renderLibrary();
+}
+function renderLibrary() {
+  if (!library) return;
+  const rows = [], seen = new Set();
+  for (const g of library) {
+    const list = g.list.filter((p) => !seen.has(p.name) && wanted(p, p.name)); for (const p of g.list) seen.add(p.name);
+    if (list.length) rows.push(mk('li', g.title, 'group'));
+    for (const p of list) { const li = mk('li'), b = mk('button', '', 'pick'); b.append(mk('span', p.name, 'n'), dots(p)); b.title = 'Click to play it. Nothing is stored.'; b.onclick = () => trySound(p, li); li.append(b); if (trying?.name === p.name) li.classList.add('cur'); rows.push(li); }
+  }
+  $('libList').replaceChildren(...(rows.length ? rows : [mk('li', library.length ? 'No sound like this.' : 'The library was not found next to this page.', 'empty')]));
+}
+async function trySound(p, li) {
+  if (applying || !st) return;
+  const now = sound(), before = trying?.before ?? now, { sound: next, missing } = fitSound(p, { nAmp: names.models.length, nCab: names.irs.length, hasFx: dev.hasFx, fx11: dev.fx11 });
+  if (!now.fx) next.fx = null;
+  endTry(); trying = { before, name: p.name }; li.classList.add('cur'); $('tryName').textContent = p.name; $('tryBar').hidden = false;
+  if (missing.length) toast(`"${p.name}" plays without ${missing.join(' and ')}: this pedal does not have that yet.`);
+  await useSound(next);
+}
+$('tryBack').onclick = async () => { const t = trying; endTry(); if (t) await useSound(t.before); };
+$('tryKeep').onclick = async () => {
+  const t = trying, i = st?.preset, old = presets[i]; if (!t || !old) return;
+  if (!await ask({ title: `Keep "${t.name}" in preset ${presetNum(i)}?`, text: `It replaces ${old.name ? `"${old.name}"` : 'the sound there'}. To use another place, choose that preset first and try the sound again.`, ok: 'Replace' })) return;
+  try {
+    await dev.presetCapture(i); const p = { ...(await dev.presetRead(i)), name: t.name.slice(0, 16) }; await dev.presetWrite(i, p); presets[i] = p;
+    await dev.presetCommit(); uncommitted = false; endTry(); past.clear(); renderPresets(); toast(`"${t.name}" is in preset ${presetNum(i)} now.`);
+  } catch (e) { fail(e); }
+};
+function showLib(on) {
+  libOn = on; $('presetList').hidden = on; $('libList').hidden = !on; $('tabPedal').setAttribute('aria-pressed', String(!on)); $('tabLib').setAttribute('aria-pressed', String(on));
+  if (on) loadLibrary().catch(fail);
+}
+$('tabPedal').onclick = () => showLib(false); $('tabLib').onclick = () => showLib(true);
+
+let toastTimer = null;
+/** Short message at the bottom, with one thing to do about it */
+function toast(text, label = '', run = null) {
+  $('toastText').textContent = text; $('toastBtn').hidden = !run; $('toastBtn').textContent = label; $('toast').hidden = false;
+  $('toastBtn').onclick = () => { $('toast').hidden = true; run?.(); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, run ? 9000 : 5000);
+}
 
 function markCurrentPreset() {
-  if (!st) return;
-  [...$('presetList').children].forEach((li) => li.classList.toggle('cur', +li.dataset.i === st.preset));
-  const num = String(st.preset + 1).padStart(2, '0'), nm = presets[st.preset]?.name || '';
-  $('curLabel').textContent = num; $('curName').textContent = nm; $('edLabel').textContent = num; $('edName').textContent = nm || 'No name';
-  $('edDirty').hidden = !st.presetDirty; $('edSave').disabled = !dev.connected;
+  if (!st || st.preset < 0) return;
+  [...$('presetList').children].forEach((li) => { const cur = +li.dataset.i === st.preset; li.classList.toggle('cur', cur); li.children[0]?.setAttribute?.('aria-current', String(cur)); });
+  $('edLabel').textContent = presetNum(st.preset); $('edName').textContent = presets[st.preset]?.name || 'No name';
+  $('edDirty').hidden = !st.presetDirty; $('edSave').disabled = $('edRename').disabled = !dev.connected || !presets[st.preset];
 }
 
 async function commitPresets() {
-  try { await dev.presetCommit(); uncommitted = false; presetInfo(); notice('Presets stored in the device.', 'info'); } catch (e) { fail(e); }
+  try { await dev.presetCommit(); uncommitted = false; presetInfo(); notice('All presets and settings stored in the pedal.', 'info'); } catch (e) { fail(e); }
 }
 
-function exportPresets() {
-  const blob = new Blob([JSON.stringify({ format: 'OpenGE150-presets', version: 1, presets }, null, 1)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'ge150-presets.json'; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-
-async function importPresets(file) {
+async function exportPresets() {
   bulk = true;
   try {
-    const j = JSON.parse(await file.text());
-    if (j.format !== 'OpenGE150-presets' || !Array.isArray(j.presets)) throw new Error('This is not a preset file');
-    const n = Math.min(N_PRESETS, j.presets.length);
-    for (let i = 0; i < n; i++) await dev.presetSet(i, j.presets[i]);
-    uncommitted = true;
-    bulk = false; await loadPresets(); presetInfo();
-    notice(`${n} presets loaded. Use "Store presets in device" to make them permanent.`, 'info');
+    presets = await readPresets(); renderPresets();                    // read again: presets may have been saved on the pedal meanwhile
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([makeBackup(presets)], { type: 'application/json' })); a.download = 'ge150-presets.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    const dirty = st?.presetDirty ? ['The current sound has unsaved changes. They are not in the file.'] : [];
+    notice(dev.hasFx ? 'All 32 presets saved to a file, with their effects.' : 'All 32 presets saved to a file. The firmware of this pedal has no effects, so the file has none.', dirty.length ? 'warn' : 'info', { steps: dirty });
   } catch (e) { fail(e); } finally { bulk = false; }
 }
 
+async function importPresets(file) {
+  let list, withoutFx, written = 0;
+  try { ({ presets: list, withoutFx } = parseBackup(await file.text())); } catch (e) { return fail(e); }      // nothing is written if any preset is damaged
+  if (!await ask({ title: `Load ${list.length} presets?`, text: [`They replace presets 1 to ${list.length}. Nothing is permanent until you store it in the pedal.`], ok: 'Load' })) return;
+  bulk = true;
+  try {
+    let leftOut = 0;
+    for (const p of list) { if (await dev.presetWrite(written, p)) leftOut++; written++; }
+    const steps = [];
+    if (leftOut) steps.push(`This pedal does not have all of these effects yet. The effect settings of ${leftOut} ${leftOut === 1 ? 'preset' : 'presets'} were left out. They are still in the file, so keep it.`);
+    if (withoutFx && dev.hasFx) steps.push(`${withoutFx === list.length ? 'This backup has' : `${withoutFx} presets in this backup have`} no effect settings. Their effects are at the defaults now, all off.`);
+    notice(`${written} presets loaded. Use "Store all in pedal" on the Sound page to keep them.`, steps.length ? 'warn' : 'info', { steps });
+  } catch (e) { console.error(e); notice(`Loading stopped at preset ${written + 1}: ${e.message}`, 'error', { steps: [`Presets 1 to ${written} are loaded, the others are unchanged. Load the file again to finish.`] }); }
+  uncommitted ||= written > 0;
+  await loadPresets();
+}
+
 // ---------- Start ----------
-knobs($('knobs'), KNOBS); sliders($('ampParams'), EXTRA_AMP); sliders($('gateParams'), EXTRA_GATE);
+const env = { dev, mk, markPick, knob, fail, notice, fresh, touch, isDemo: () => demo, isTunerOn: () => tunerOn, onTempo: () => fxUi.draw(), drums: { bpm: () => drumUi.bpm(), setBpm: (v) => drumUi.setBpm(v), tap: (t) => drumUi.tap(t) } };
+for (const [hosts, defs] of [[['bkGate'], [KNOBS[1]]], [['kGate'], [KNOBS[1], ...EXTRA_GATE]], [['bkAmp', 'kAmp'], [KNOBS[0]]], [['bkEq', 'kEq'], [KNOBS[2], KNOBS[3], KNOBS[4], ...EXTRA_AMP]], [['bkOut', 'kOut'], [KNOBS[5]]]]) for (const h of hosts) for (const d of defs) knob($(h), { ...d, send: (v) => dev.set(d.blk, 2 + d.par, v).catch(fail), onEdit: () => { if (st) showChain(st); } });
+let drumUi = null, fxUi = null;
+drumUi = initDrums(env); fxUi = initEffects(env); const loopUi = initLooper(env);
+for (const [id, d] of [['ampPrev', -1], ['ampNext', 1]]) $(id).onclick = () => { const n = names.models.length; if (st && n) pickModel((st.ampType + d + n) % n); };
+for (const [id, d] of [['cabPrev', -1], ['cabNext', 1]]) $(id).onclick = () => { const n = names.irs.length; if (st && n) pickIr((st.cabType + d + n) % n); };
 bindToggle('ampOn', BLK.AMP); bindToggle('gateOn', BLK.NS); bindToggle('cabOn', BLK.CAB);
-bindSelect('model', BLK.AMP); bindSelect('ir', BLK.CAB);
-$('model').addEventListener('change', () => { lastEdit.model = Date.now(); }); $('ir').addEventListener('change', () => { lastEdit.ir = Date.now(); });
-$('pedalOn').addEventListener('change', () => { lastEdit.pedalOn = Date.now(); dev.setPedalMode($('pedalOn').checked).catch(fail); });
-$('eqOn').addEventListener('change', () => { lastEdit.eqOn = Date.now(); dev.set(BLK.EQ, 0, $('eqOn').checked ? 1 : 0).catch(fail); });
+for (const id of ['ampOn', 'gateOn', 'eqOn', 'cabOn']) $(id).addEventListener('change', () => { knobStates(); if (st) showChain(st); });
+$('pedalOn').addEventListener('change', () => { touch('pedalOn'); dev.setPedalMode($('pedalOn').checked).catch(fail); });
+$('eqOn').addEventListener('change', () => { touch('eqOn'); dev.set(BLK.EQ, 0, $('eqOn').checked ? 1 : 0).catch(fail); });
 for (let i = 0; i < 17; i++) $('midiCh').append(new Option(i === 16 ? 'Omni (all channels)' : `Channel ${i + 1}`, String(i)));
-const bindSetting = (id, key, conv = (v) => +v) => $(id).addEventListener('change', () => { lastEdit[id] = Date.now(); dev.setSetting(key, conv($(id).type === 'checkbox' ? ($(id).checked ? 1 : 0) : $(id).value)).catch(fail); });
+const bindSetting = (id, key, conv = (v) => +v) => $(id).addEventListener('change', () => { touch(id); dev.setSetting(key, conv($(id).type === 'checkbox' ? ($(id).checked ? 1 : 0) : $(id).value)).catch(fail); });
 bindSetting('cabR', SET.CAB_R); bindSetting('pedalTgt', SET.PEDAL_TARGET); bindSetting('midiCh', SET.MIDI_CH);
 bindSetting('midiSend', SET.MIDI_SEND); bindSetting('midiRecv', SET.MIDI_RECV); bindSetting('midiCc', SET.MIDI_CC); bindSetting('bigDisplay', SET.BIG_DISPLAY);
-$('inLevel').addEventListener('input', () => { lastEdit.inLevel = Date.now(); showInLevel(); });
+$('inLevel').addEventListener('input', () => { touch('inLevel'); showInLevel(); });
 bindSetting('inLevel', SET.INPUT_LEVEL, (v) => +v + 20);
-$('tunBtn').onclick = () => dev.setSetting(SET.TUNER, tunerOn ? 0 : 1).catch(fail);
-$('setStore').onclick = () => dev.setSetting(SET.STORE, 0).then(() => notice('Settings stored in the device.', 'info')).catch(fail);
+$('tunBtn').onclick = () => setTuner(!tunerOn); $('tunerBarStop').onclick = () => setTuner(false);
+$('setStore').onclick = $('drumStore').onclick = () => dev.setSetting(SET.STORE, 0).then(() => { uncommitted = false; presetInfo(); notice('Settings and presets stored in the pedal.', 'info'); }).catch(fail);
+$('goInput').onclick = () => { openTab('edit'); selectBlock('in'); };
 $('pedalReset').onclick = () => dev.resetPedal().catch(fail);
-$('btnConnect').onclick = () => connect(); $('offConnect').onclick = () => connect(); $('offDemo').onclick = () => startDemo().catch(fail);
+$('btnConnect').onclick = () => { if (dev.connected) connect(); else openTab('edit'); };
+$('wzToEdit').onclick = () => openTab('edit'); $('offInstall').onclick = () => openTab('firmware'); $('offConnect').onclick = () => connect(); $('offDemo').onclick = () => startDemo().catch(fail);
 $('demoExit').onclick = () => location.reload();
-$('search').oninput = renderPresets;
+$('search').oninput = () => { renderPresets(); renderLibrary(); }; $('presetToggle').onclick = () => togglePresets(!$('sidebar').classList.contains('open'));
+const stepPreset = (d) => { if (st && st.preset >= 0) selectPreset((st.preset + d + N_PRESETS) % N_PRESETS); };
+$('presetPrev').onclick = () => stepPreset(-1); $('presetNext').onclick = () => stepPreset(1); $('edRename').onclick = () => renamePreset(st.preset);
 $('edSave').onclick = async () => {
+  if (applying || !st) return;
   try {
+    if (comparing) { const mine = comparing; setCompare(null); await setSound(mine); }        // Save means the user's own sound, not the stored one that plays
     const i = st.preset;
-    await dev.presetCapture(i);
-    presets[i] = { ...(await dev.presetGet(i)), name: presets[i].name };
-    await dev.presetSet(i, presets[i]);
-    await dev.presetCommit(); uncommitted = false; presetInfo(); renderPresets();
-    notice(`Preset ${i + 1} stored in the device.`, 'info');
+    await capturePreset(i);
+    await dev.presetCommit(); uncommitted = false; endTry(); setCompare(null); renderPresets();
+    toast(`Preset ${presetNum(i)} saved in the pedal.`);
   } catch (e) { fail(e); }
 };
-$('logToggle').onclick = () => { const h = !$('log').hidden; $('log').hidden = h; $('logToggle').innerHTML = h ? 'Log &#9652;' : 'Log &#9662;'; };
-const about = (v) => { $('aboutDialog').hidden = !v; };
-$('aboutBtn').onclick = () => about(true); $('aboutLink').onclick = (e) => { e.preventDefault(); about(true); }; $('aboutClose').onclick = () => about(false);
-$('aboutDialog').onclick = (e) => { if (e.target === $('aboutDialog')) about(false); };
+$('logToggle').onclick = () => { const h = !$('log').hidden; $('log').hidden = h; $('logToggle').setAttribute('aria-expanded', String(!h)); };
+$('aboutBtn').onclick = () => $('aboutDialog').showModal(); $('aboutClose').onclick = () => $('aboutDialog').close();
+$('aboutDialog').onpointerdown = (e) => { if (e.target === $('aboutDialog')) $('aboutDialog').close(); };
 $('btnUpload').onclick = upload;
-$('fwPick').onclick = () => { if (dev.connected) $('fileFw').click(); else notice('Connect to the device first.'); };
-$('fwGdPick').onclick = () => { if (dev.connected) $('fileFwGd').click(); else notice('Connect to the device first.'); };
+$('fwPick').onclick = () => { if (dev.connected) $('fileFw').click(); else notice('Connect the pedal to edit sounds first, this uses the normal connection.', 'error', { action: { label: 'Go to the start page', run: () => openTab('edit') } }); };
+$('fwGdPick').onclick = () => { if (dev.connected) $('fileFwGd').click(); else notice('Connect the pedal to edit sounds first, this uses the normal connection.', 'error', { action: { label: 'Go to the start page', run: () => openTab('edit') } }); };
 $('fileFwGd').onchange = (e) => { if (e.target.files[0]) updateGd32(e.target.files[0]); e.target.value = ''; };
 $('fileFw').onchange = (e) => { if (e.target.files[0]) updateFirmware(e.target.files[0]); e.target.value = ''; };
 $('presetCommit').onclick = commitPresets; $('presetExport').onclick = exportPresets;
 $('presetImport').onclick = () => $('filePresets').click();
 $('filePresets').onchange = (e) => { if (e.target.files[0]) importPresets(e.target.files[0]); e.target.value = ''; };
 $('addNam').onclick = () => $('fileNam').click(); $('addIr').onclick = () => $('fileIr').click();
-$('fileNam').onchange = (e) => { addFiles([...e.target.files], 'nam'); e.target.value = ''; };
-$('fileIr').onchange = (e) => { addFiles([...e.target.files], 'ir'); e.target.value = ''; };
+$('fileNam').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
+$('fileIr').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
 $('addDemo').onclick = loadDemo;
 $('addT3k').onclick = () => t3k.startSelect(t3k.getClientId()).catch(fail);
 $('t3kId').value = t3k.getClientId(); $('t3kId').onchange = () => t3k.setClientId($('t3kId').value);
 $('redir').textContent = location.origin + location.pathname;
-if (!midiSupported()) notice('This browser does not support WebMIDI. Please use Chrome or Edge (Firefox only with an add-on, Safari not at all).');
-renderLib(); fromTone3000Callback(); selectPanel('amp'); showTab(location.hash.slice(1) || 'edit');
+// files dropped on the library page
+for (const ev of ['dragover', 'dragleave', 'drop']) $('page-files').addEventListener(ev, (e) => {
+  e.preventDefault(); $('dropZone').classList.toggle('drop', ev === 'dragover');
+  if (ev !== 'drop') return;
+  const f = [...e.dataTransfer.files], nam = f.filter((x) => /\.nam$/i.test(x.name)), wav = f.filter((x) => /\.wav$/i.test(x.name));
+  if (nam.length || wav.length) addFiles([...nam, ...wav]); else notice('Drop .nam or .wav files here.');
+});
+const installer = initInstaller({ notice, fail, log, showHelp, isDemo: () => demo, onEdit: () => openTab('edit') });
+installer.manifest.then((m) => { siteFw = m; });
+// keys on the Sound page: not while typing or in a dialog
+const PEDAL_KEYS = ['gateOn', 'xOn0', 'xOn1', 'ampOn', 'eqOn', 'cabOn', 'xOn2', 'xOn3', 'xOn4'];
+document.addEventListener('keydown', (e) => {
+  const t = e.target, typing = /^(TEXTAREA|SELECT)$/.test(t.tagName) || (t.tagName === 'INPUT' && !/^(range|checkbox|radio)$/.test(t.type));
+  if (curTab !== 'edit' || !dev.connected || typing || $('ask').open || $('aboutDialog').open || e.altKey) return;
+  const k = e.key.toLowerCase(), done = () => e.preventDefault();
+  if (e.ctrlKey || e.metaKey) { if (k === 'z') { done(); stepBack(e.shiftKey); } else if (k === 'y') { done(); stepBack(true); } else if (k === 's') { done(); if (!$('edSave').disabled) $('edSave').click(); } return; }
+  if (/^[1-9]$/.test(k)) { const c = $(PEDAL_KEYS[k - 1]); if (!e.repeat && !c.closest('.stage').hidden) { done(); c.click(); } }
+  else if (k === '[') stepPreset(-1); else if (k === ']') stepPreset(1); else if (k === 'c' && !e.repeat) compare(); else if (k === 't' && !e.repeat) drumUi.tap(e.timeStamp);
+});
+window.addEventListener('beforeunload', (e) => { if (uploading || installer.busy()) e.preventDefault(); });
+if (support.problem) { $('browserWarnTitle').textContent = support.problem.title + '.'; $('browserWarnText').textContent = support.problem.text; $('browserWarn').hidden = false; }
+$('offConnect').disabled = !support.midi;
+renderLib(); selectBlock('amp'); showTab(location.hash.slice(1) || 'edit'); fromTone3000Callback();
 setInterval(poll, 100);

@@ -1,5 +1,6 @@
 // Simuliertes Geraet (GD32-SysEx + RT-OTA) fuer midi.js. Prueft Rahmenformat, Status, Set, Upload mit CRC.
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { enc7, dec7, crc16, crc32 } from '../js/codec.js';
 import { buildPack, PACK_ADDR } from '../js/pack.js';
 import { parseNam } from '../js/nam.js';
@@ -27,7 +28,7 @@ ok(s.amp[1] === 77 && s.gateOn && s.cabType === 0, 'SET wirkt (Bass 77, Gate an)
 const info = await g.info();
 ok(info.jedec === 0x1640ef && info.userStart === PACK_ADDR && info.userEnd === 0x100000, `RT INFO (JEDEC ${info.jedec.toString(16)})`);
 
-const r = '../'; const base = new URL('../../', import.meta.url).pathname;
+const r = '../'; const base = fileURLToPath(new URL('../../', import.meta.url));
 const nam = parseNam(readFileSync(base + 'demo/A2.nam', 'utf8'), 'A2');
 const wb = readFileSync(base + 'demo/demo_cab.wav'); const ir = prepareIr(readWav(wb.buffer.slice(wb.byteOffset, wb.byteOffset + wb.byteLength)));
 const pack = buildPack([{ name: 'A2', weights: nam.weights, trimDb: nam.trimDb }], [{ name: 'Cab', taps: ir.taps, norm: ir.norm }]);

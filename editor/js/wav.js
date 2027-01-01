@@ -14,7 +14,7 @@ export function readWav(buf) {
     if (id === 'data') { data = { off: body, len: Math.min(sz, buf.byteLength - body) }; break; }
     o = body + sz + (sz & 1);
   }
-  if (!fmt || !data) throw new WavError('WAV ohne fmt/data');
+  if (!fmt || !data) throw new WavError('WAV file without fmt/data');
   const bps = fmt.bits / 8, frames = Math.floor(data.len / (bps * fmt.ch)), out = new Float32Array(frames);
   for (let i = 0; i < frames; i++) {                       // first channel only
     const o = data.off + i * bps * fmt.ch;

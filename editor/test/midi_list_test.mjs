@@ -1,7 +1,7 @@
 // editor/midi.html gegen die GD32-Firmware: dieselben CC-Nummern, Funktionen und Richtungen wie in main.c.
 import { readFileSync } from 'node:fs';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
-const fw = readFileSync(new URL('../../firmware_gd32/src/main.c', import.meta.url), 'utf8'), html = readFileSync(new URL('../midi.html', import.meta.url), 'utf8');
+const fw = ['main.c', 'ui.h'].map((f) => readFileSync(new URL('../../firmware_gd32/src/' + f, import.meta.url), 'utf8')).join('\n'), html = readFileSync(new URL('../midi.html', import.meta.url), 'utf8');
 const cc = html.slice(html.indexOf('id="cc"'), html.indexOf('</table>', html.indexOf('id="cc"')));
 const rows = [...cc.matchAll(/<tr><td>(\d+)<\/td><td>(.*?)<\/td><td>(.*?)<\/td><td>(yes|no)<\/td><td>(yes|no)<\/td>/g)].map((m) => ({ n: +m[1], name: m[2], rx: m[4] === 'yes', tx: m[5] === 'yes' }));
 const fn = (n) => { const i = fw.search(new RegExp(`^static void ${n}\\([^;{]*\\) \\{`, 'm')); return fw.slice(i, fw.indexOf('\n}', i)); };

@@ -1,24 +1,39 @@
-# OpenGE150 Editor
+# OpenGE150 editor
 
-**Online: https://dtnprt.github.io/OpenGE150/** (Chrome or Edge; deployed from this folder with `tools/deploy_pages.sh`).
-
-Statische Webseite (keine Installation, kein Build). Spricht per **WebMIDI-SysEx** mit dem Gerät (`OpenGE150 MIDI`).
+Static website, no installation, no build step, no external files. Needs Chrome or Edge on a computer, and `localhost` or HTTPS.
+The original project publishes its version at https://dtnprt.github.io/OpenGE150/.
 
 ```
-cd <Projektordner>     # dort liegt auch demo/
-python3 -m http.server 8000
-# Chrome oder Edge: http://localhost:8000/editor/
+cd <project folder>     # demo/ is there too
+python -m http.server 8000 --bind 127.0.0.1
+# Chrome or Edge: http://127.0.0.1:8000/editor/
 ```
-WebMIDI mit SysEx braucht Chrome/Edge und `localhost` oder HTTPS; der Browser fragt nach der Berechtigung.
 
-- **Spielen:** Modell, Verstärker, Gate, Cab ein/aus, Volume-Pedal, Pegelanzeigen In/Out.
-- **Bibliothek:** `.nam` (nur NAM A2-Lite, andere werden mit Begründung abgelehnt) und `.wav`-IRs hinzufügen, ordnen, benennen, "Auf Gerät laden".
-  Die Liste bleibt im Browser (localStorage). Die Firmware liefert keine Modelle mit; "Demo laden" nimmt `demo/`.
-- **TONE3000:** OAuth 2.0 mit PKCE (Select-Tone-Flow). Eigenen Publishable Key unter "TONE3000-Zugang" eintragen und die Seitenadresse als Redirect-URL bei TONE3000 hinterlegen.
-  Ob der Datei-Download (`model_url`) im Browser freigegeben ist, ist ungeprüft; sonst die `.nam` manuell laden.
+## Two connections
+| | "Connect to edit sounds" | "Connect in update mode" |
+|---|---|---|
+| Browser function | WebMIDI with SysEx | WebHID (0483:5703, "GE150 Bootloader") |
+| Finds | a pedal that runs OpenGE150, started normally | a pedal started with both foot switches held |
+| For | presets, models, settings, chip updates | first installation, repair, back to Mooer's firmware |
 
-Tests (Node): `node editor/test/pack_test.mjs` (Paket byteidentisch zu `tools/make_pack.py`), `node editor/test/sim_test.mjs` (Protokoll gegen simuliertes Gerät).
-Protokoll: `docs/EDITOR_PROTOCOL.md`.
+`js/support.js` recognises browsers without these functions and holds the help for "nothing found".
 
-- **Geraet-Einstellungen (SysEx 16/17):** EQ, CAB R, Pedal-Ziel, MIDI (Kanal, PC senden/empfangen, CC), Grossanzeige, Cab-Simulation global, Tuner mit Anzeige im Browser; "Store settings" schreibt sie in den Flash. Benoetigt GD32 v0.20.
-- **Firmware:** RT und GD32 per USB-MIDI (Abschnitte "RT firmware" und "UI firmware (GD32) over USB"); beides nur, wenn OpenGE150 schon laeuft. Erstinstallation auf einem Original-GE150: "Install OpenGE150" im Update-Modus (WebHID), schreibt GD32 + RT in einer Sitzung aus `firmware/`. Zurueck zum Original: Mooer-Download des Nutzers (`js/extract.js` holt die `.mr` aus ZIP/EXE/DMG; Test: `node editor/test/extract_test.mjs`). Anleitung fuer Benutzer: `guide.html`. Dateien in `firmware/` erzeugt `tools/make_webfw.py` (nach jedem Firmware-Build neu ausfuehren, vor dem Deploy).
+## Pages
+- **Sound:** presets, and the signal chain Input, Gate, FX, Drive, Amp, EQ, Cab, Mod, Delay, Reverb, Looper, Drums, Output. Each block opens its controls.
+  Effects, looper and drums need UI firmware v0.25 and DSP firmware v0.5 (`docs/EFFECTS_LOOPER.md`, `docs/DRUMS.md`). With older firmware they are hidden,
+  the reason is shown, and none of their commands are sent.
+- **Tuner**
+- **Models & IRs:** `.nam` (NAM A2-Lite only) and `.wav` files, kept in the browser (localStorage), uploaded as one pack. TONE3000: OAuth 2.0 with PKCE and your own
+  publishable key; register the address of the page as redirect URL. Whether its file server allows downloads in the browser is untested.
+- **Settings:** MIDI, display, preset backup. Backups are JSON; version 2 contains the effects. Version 1 files still load, with effects at their defaults.
+- **Install & restore:** guided steps around `js/update.js` and `js/extract.js`, and chip updates over the normal connection. Shown versions come from `firmware/manifest.json`.
+  The files in `firmware/` are made by `tools/make_webfw.py`.
+
+**Demo:** `js/sim.js` simulates the pedal, also in update mode and as older firmware (`cfg.newUi`, `cfg.drumPatterns`, `cfg.loopMem`). Its drum sound is a browser imitation.
+
+## Code
+`app.js` page, presets, library, connection · `panels.js` effects, looper, drums · `installer.js` guided steps · `midi.js` protocol · `effects.js` effect record ·
+`backup.js` preset files · `drums.js` patterns, tap tempo, preview · `support.js` browser check and help.
+
+Tests: `node editor/test/<name>.mjs`, each file on its own. `update_test` skips the comparison with a local firmware build when there is none, and says so.
+Protocol: `docs/EDITOR_PROTOCOL.md`.

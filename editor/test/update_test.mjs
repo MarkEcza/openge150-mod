@@ -41,6 +41,7 @@ if (img) {
   const last = written.get(START_BLOCK + n - 1);
   ok(last[last.length - 1] === 0xff, 'letzter Block mit 0xFF aufgefuellt');
 }
+else console.log('SKIPPED flashGd32 with the built GD32 image (firmware_gd32/build/ge150_gd32_padded.bin is missing)');
 // Original-Paket (.mr): nur pruefen, wenn lokal vorhanden (Mooer-Material, nicht im Repo)
 const mrPath = new URL('../../../data/analyse/MOOER_GE150_v1.3.8.mr', import.meta.url);
 if (existsSync(mrPath)) {
@@ -60,6 +61,7 @@ if (existsSync(mrPath)) {
   ok(lastMask === 3 && written.size === 674 && writtenRt.size === 1519, 'Wiederherstellen GD32+RT: Maske 3, 674 + 1519 Bloecke');
   ok(Buffer.compare(Buffer.from(writtenRt.get(0)), Buffer.from(pkg.parts[1].data.subarray(0, 512))) === 0 && writtenRt.has(1518), 'RT-Block 0 byteidentisch, Bloecke ab 0');
 }
+else console.log('SKIPPED parse and restore with the real Mooer package (not in the repository)');
 let bad2 = false; try { parseMr(new Uint8Array(1000)); } catch { bad2 = true; } ok(bad2, 'Datei ohne Mooer-Signatur abgelehnt');
 // Erstinstallation (GD32 + RT) mit den Dateien aus editor/firmware/
 const F = (n) => new Uint8Array(readFileSync(new URL('../firmware/' + n, import.meta.url)));
@@ -71,9 +73,15 @@ if (existsSync(new URL('../firmware/manifest.json', import.meta.url))) {
   await installOpen(new HidUpdater(new FakeHid()), parts);
   ok(lastMask === 3 && erased === 1 && finished, 'Install: Maske 3, eine Sitzung, Abschluss');
   const join = (m, s) => Buffer.concat(Array.from({ length: m.size }, (_, i) => Buffer.from(m.get(s + i))));
+  // Written blocks against the files of this site, padded with 0xFF. Always checked.
+  const shipped = (got, w) => got.subarray(0, w.length).equals(Buffer.from(w)) && got.subarray(w.length).every((b) => b === 0xff) && got.length - w.length < 512;
+  ok(shipped(join(writtenRt, 0), fw.rt) && shipped(join(written, START_BLOCK), fw.gd32), 'Install: beide Chips byteidentisch zu editor/firmware/');
   const same = (got, file) => { const w = readFileSync(new URL(file, import.meta.url)); return got.subarray(0, w.length).equals(w) && got.subarray(w.length).every((b) => b === 0xff) && got.length - w.length < 512; };
-  ok(same(join(writtenRt, 0), '../../firmware/build/ge150_nam_test.bin'), 'Install: RT byteidentisch zum gebauten Image');
-  ok(same(join(written, START_BLOCK), '../../firmware_gd32/build/ge150_gd32_padded.bin'), 'Install: GD32 byteidentisch zum gebauten Image');
+  // Against the local firmware build, which needs an ARM compiler. Without the build these two are NOT covered.
+  for (const [chip, m, start, file] of [['RT', writtenRt, 0, '../../firmware/build/ge150_nam_test.bin'], ['GD32', written, START_BLOCK, '../../firmware_gd32/build/ge150_gd32_padded.bin']]) {
+    if (existsSync(new URL(file, import.meta.url))) ok(same(join(m, start), file), `Install: ${chip} byteidentisch zum gebauten Image`);
+    else console.log(`SKIPPED Install: ${chip} byteidentisch zum gebauten Image (${file.slice(6)} is missing)`);
+  }
   const rejects = async (f) => { try { await buildInstall(f); return false; } catch { return true; } };
   const flip = (a, i) => { const c = a.slice(); c[i] ^= 1; return c; };
   ok(await rejects({ ...fw, rt: flip(fw.rt, 999) }), 'Install: beschaedigtes RT-Image abgelehnt');

@@ -2,7 +2,7 @@
 const { Ge150 } = await import(process.argv[2] || '../js/midi.js');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const H = [0xf0, 0x7d, 0x4f, 0x47], inp = { name: 'OpenGE150 MIDI', state: 'connected' };
-let free = 0, slow = {};                                              // slow[n] = Dauer der n-ten PGET/STATUS-Anfrage in ms; Antworten in Reihenfolge
+let free = 0, slow = {}, tail = Promise.resolve();                                              // slow[n] = Dauer der n-ten PGET/STATUS-Anfrage in ms; Antworten in Reihenfolge
 let n = 0;
 const out = { name: 'OpenGE150 MIDI', state: 'connected', send(d) {
   const c = d[4]; let r;
@@ -11,7 +11,8 @@ const out = { name: 'OpenGE150 MIDI', state: 'connected', send(d) {
   else if (c === 0x04) r = [0x44, ...Buffer.from(`P${d[5]}`.padEnd(16)), ...Array(16).fill(0)];
   else r = [0x7f, c];
   const t = Math.max(free, Date.now()) + (c === 0x01 ? 0 : slow[n++] ?? 0); free = t;
-  setTimeout(() => inp.onmidimessage({ data: Uint8Array.from([...H, ...r, 0xf7]) }), t - Date.now());
+  // one after the other: two timers due in the same millisecond could otherwise swap the order, which the device never does
+  tail = tail.then(() => new Promise((done) => setTimeout(done, t - Date.now()))).then(() => inp.onmidimessage({ data: Uint8Array.from([...H, ...r, 0xf7]) }));
 } };
 const g = new Ge150();
 await g.connect({ inputs: new Map([[1, inp]]), outputs: new Map([[1, out]]) });

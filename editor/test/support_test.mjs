@@ -1,0 +1,21 @@
+// Browser detection, "nothing found" help and the order of the installer steps.
+import { readFileSync } from 'node:fs';
+import { browserSupport, midiNotFoundHelp, hidNotFoundHelp, olderThan } from '../js/support.js';
+import { Ge150, NotFoundError } from '../js/midi.js';
+import { FLOWS, reachable } from '../js/installer.js';
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const M = { requestMIDIAccess() {} }, H = { hid: {} }, chrome = 'Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36', ff = 'Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0', saf = 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15';
+const S = (ua, ...f) => browserSupport(Object.assign({ userAgent: ua }, ...f));
+ok(!S(chrome, M, H).problem && !S(chrome + ' Edg/140.0', M, H).problem, 'Chrome and Edge: no warning');
+for (const [n, s] of [['Firefox', S(ff)], ['Firefox with a MIDI add-on', S(ff, M)], ['Safari', S(saf)], ['unknown', S('x')]]) ok(s.problem && /Chrome or Edge/.test(s.problem.text), `${n}: says to use Chrome or Edge`);
+ok(/Firefox/.test(S(ff).problem.title) && /install/.test(S(chrome, M).problem.title) && /https/.test(browserSupport({ userAgent: chrome }, false).problem.text), 'names Firefox, missing WebHID and insecure addresses');
+const h = midiNotFoundHelp(['Some keyboard']); ok(h.action === 'installer' && h.steps.some((t) => /installer/.test(t)) && h.steps.some((t) => /Some keyboard/.test(t)), 'MIDI, nothing found: points to the installer, lists what is there');
+ok(hidNotFoundHelp().action === 'edit' && hidNotFoundHelp().steps.some((t) => /both foot switches/.test(t)), 'update mode, nothing chosen: how to start it, points to the other way');
+let e; try { await new Ge150().connect({ inputs: new Map([[1, { name: 'Some keyboard' }]]), outputs: new Map() }); } catch (x) { e = x; } ok(e instanceof NotFoundError && e.ports.join() === 'Some keyboard', 'connect() without a pedal: NotFoundError with the other ports');
+ok(olderThan('0.24', '0.25') && olderThan('0.4', '0.5') && !olderThan('0.25', '0.25') && !olderThan('1.0', '0.25') && olderThan('0.5', '0.24'), 'versions compared as numbers');
+const f = FLOWS.install; ok(reachable(f, {}) === 0 && f[reachable(f, { check: true, way: true })] === 'normal' && f[reachable(f, { check: true, normal: true, mode: true })] === 'way' && f[reachable(f, { check: true, way: true, normal: true, mode: true })] === 'write', 'steps: a missing one blocks all later ones');
+ok(f[reachable(f, { check: true, way: true, normal: true, mode: true, write: true })] === 'finish' && FLOWS.restore.join() === 'check,way,mode,restore,finish', 'steps: end of both ways');
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+ok(/GE150 Pro, GE150 Plus and GE150 Max/.test(html) && /V1\.3\.8/.test(html) && /bootloader V1\.1\.0/.test(html) && /experimental/i.test(html) && /One update per power-up/.test(html) && /not affiliated with Mooer/.test(html), 'installer text: models, way back, white screen, experimental, one update, not affiliated');
+ok(!/v0\.2\d and DSP|Installs UI firmware v0/.test(html.replace(/<div id="demoBanner"[\s\S]*?<\/div>/, '')), 'no firmware version of this site written into the page (it comes from the manifest)');
+process.exit(fails ? 1 : 0);
