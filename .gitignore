@@ -6,6 +6,3 @@ __pycache__/
 data_pack_placeholder
 
 /firmware/src/boot_header_stock.bin
-
-# measured cabs without a clear licence, see sounds/real/README.md
-/sounds/real/cabs/

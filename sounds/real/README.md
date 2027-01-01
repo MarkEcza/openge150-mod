@@ -1,7 +1,6 @@
 # Real amps and cabs
 
-Models of real gear, made from other people's captures and measurements. **The cabs are not in this repository** (see "Changes and licences"); presets need them
-in `cabs/` or as your own IRs in the same order. Load the amps and cabs in this order: presets refer to them by position.
+Models of real gear, made from other people's captures and measurements. Load the amps and cabs in this order: presets refer to them by position.
 
 | No. | Amp | Captured gear | Captured by |
 |---|---|---|---|
@@ -41,7 +40,7 @@ file names of the originals.
 - **Cabs:** from Soundwoofer's Early Access Pack (https://soundwoofer.com), taken from the copy in
   https://github.com/HMarcusWH/One-IR-to-rule-them-all. Soundwoofer's library was announced as public domain
   (https://www.kvraudio.com/news/soundwoofer-launches-new-section-of-public-domain-impulse-response-library-47884), but the pack holds no licence file.
-  Therefore they are left out here. Get the pack yourself and run `real_cabs.py` (below). Changes: mono, 48 kHz, minimum phase, 560 samples (`../real_cabs.py`).
+  They are not covered by the MIT licence of this repository, and will be removed if the rights holders ask for it. Changes: mono, 48 kHz, minimum phase, 560 samples (`../real_cabs.py`).
 
 ## Rebuild
 

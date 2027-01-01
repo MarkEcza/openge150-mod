@@ -3,8 +3,8 @@
 Modified open firmware and editor for the **Mooer GE150** guitar multi-effects pedal.
 
 This is based on **[OpenGE150 by dtnprt](https://github.com/dtnprt/OpenGE150)** (MIT). That project did the hard part: working out the hardware,
-booting both chips with its own code, running Neural Amp Modeler on the pedal, and a browser editor and installer. Its commits by j-zero are kept in the
-history of this repository. This version adds effects, drums, a looper, a new pedal screen and a new editor. It is separate from the original:
+booting both chips with its own code, running Neural Amp Modeler on the pedal, and a browser editor and installer. Its history, with the commits by j-zero,
+is in that repository; the first commit here names the exact version this one starts from. This version adds effects, drums, a looper, a new pedal screen and a new editor. It is separate from the original:
 please report problems with it here, not there.
 
 ![The editor: signal chain with the delay open](docs/img/editor-sound.png)
@@ -79,7 +79,7 @@ Background: [docs/FLASHING.md](docs/FLASHING.md).
 Presets refer to amps and cabs by position, so load the files of one set in the order of their numbers. Importing presets replaces slots: save your own first.
 
 - **[`sounds/`](sounds/README.md)**: complete set with six own amp designs, six cabs and presets. MIT.
-- **[`sounds/real/`](sounds/real/README.md)**: nine captures of real amps (GPL-3.0) and presets. The measured cabs that belong to it are **not in this repository**, because their licence is unclear. The README there says where they come from and how to prepare them yourself.
+- **[`sounds/real/`](sounds/real/README.md)**: nine captures of real amps (GPL-3.0), eleven measured cabs from Soundwoofer plus a flat one, and presets. This is the set the editor's sound library is made for.
 
 To load: **Models & IRs**, add the `.nam` and `.wav` files, **Upload to pedal**. Then **Settings > Load presets from a file** and **Store all in pedal**.
 
@@ -124,9 +124,11 @@ node editor/test/ui_smoke.mjs                    # editor; each file in editor/t
 - **[OpenGE150](https://github.com/dtnprt/OpenGE150)** by dtnprt and contributors: the project this is built on. MIT.
 - **[NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore)** by Steven Atkinson: the amp modelling. MIT.
 - **Amp captures** by Tim R, Phillipe P, Sascha S, Helga B and Jason Z, from [pelennor2170/NAM_models](https://github.com/pelennor2170/NAM_models). GPL-3.0.
+- **Cab recordings** (`sounds/real/cabs/`, numbers 1 to 11) from the Early Access Pack of [Soundwoofer](https://soundwoofer.com) and its contributors, among them Rocksta Reactions. Soundwoofer
+  [announced its library as public domain](https://www.kvraudio.com/news/soundwoofer-launches-new-section-of-public-domain-impulse-response-library-47884), but the pack itself has no licence file. If you hold rights to them and want them removed, please open an issue.
 - **[Kuudere Visual Novel Sprite](https://opengameart.org/content/kuudere-visual-novel-sprite)** by LisadiKaprio: basis of the tuner guitarist. CC BY 4.0, changed.
 - **Terminus** font. SIL OFL 1.1.
 
-Code: MIT, see [LICENSE](LICENSE). The files in `sounds/real/amps/` are GPL-3.0. Details: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Code: MIT, see [LICENSE](LICENSE). The files in `sounds/real/amps/` are GPL-3.0. The MIT licence does not cover the Soundwoofer recordings in `sounds/real/cabs/`. Details: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Unofficial, and not affiliated with or supported by Mooer Audio. "Mooer" and "GE150" are trademarks of their owners. No Mooer firmware, models or IRs are included.
