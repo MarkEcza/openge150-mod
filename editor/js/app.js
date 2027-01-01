@@ -8,7 +8,8 @@ import { initEffects, initLooper, initDrums, tiles } from './panels.js';
 import { initControls, draw as put, pad } from './controls.js';
 import { cabFace, eqBand, eqScope, eqValue, EQ_BANDS, gateScope, gateValue, svg } from './scope.js';
 import { History, blocksOn, changes, fitSound, kinds, soundOf, surprise } from './sound.js';
-import { makeBackup, parseBackup, N_PRESETS } from './backup.js';
+import { makeBackup, parseBackup } from './backup.js';
+import * as grp from './groups.js';
 import { browserSupport, midiNotFoundHelp, midiBlockedHelp, olderThan } from './support.js';
 import { ask } from './dialog.js';
 
@@ -181,6 +182,7 @@ function showSettings(g) {
   else if (!fresh('inLevel')) { $('inLevel').value = String(g.inputLevel); showInLevel(); }
   for (const id of ['hiss', 'hissThr']) $(id).disabled = !g.hiss;
   if (!g.hiss) $('hissV').textContent = $('hissThrV').textContent = 'needs an update'; else { if (!fresh('hiss')) $('hiss').value = String(g.hiss.strength); if (!fresh('hissThr')) $('hissThr').value = String(g.hiss.threshold); showHiss(); }
+  showFxOnly(g.fxOnly);
   if (st) showChain(st);
   showTunerState(g.view === 2);
   showFeatures();
@@ -300,6 +302,15 @@ function showChain(s) {
   put($('scAmp'), svg(ampFace(s.ampType), true)); put($('scCab'), svg(cabFace(cab), true)); put($('scEq'), svg(eqScope(eq))); put($('sbEq'), svg(eqScope(eq, true)));
   if (selBlock === 'gate') put($('sbGate'), svg(gateScope(levels, ctl.g0.value())));
 }
+/** FX only: amp and cab are off for all presets, the presets stay as they are. */
+let fxOnly = false;
+function showFxOnly(on, force) { if (!force && fresh('fxOnly')) return; fxOnly = !!on; $('fxOnly').setAttribute('aria-pressed', String(!!on)); for (const id of ['nAmp', 'nCab']) $(id).classList.toggle('muted', !!on); }
+$('fxOnly').onclick = async () => {
+  if (!st) return;
+  if (!dev.canGroups) return toast('FX only needs UI firmware v0.31 on the pedal. You can update it under Install & restore.');
+  const on = !fxOnly;
+  try { await dev.setSetting(SET.FX_ONLY, on ? 1 : 0); touch('fxOnly'); showFxOnly(on, true); toast(on ? 'FX only: amp and cab are off for every preset, until you switch this back.' : 'Amp and cab are back, as each preset has them.'); } catch (e) { fail(e); }
+};
 const levels = [];                                                       // input level of the last seconds
 pad($('sbGate'), (x, y) => ctl.g0.turn(gateValue(y)));
 let eqDrag = 0;
@@ -336,7 +347,7 @@ const DEMO_AMPS = ['Twin Clean', 'Magna Warm', 'AC15 Chime', 'Shirley Crunch', '
 const DEMO_CABS = ['combo-1x12', 'open-2x12', '1960vb-4x12', 'jcm800-4x12', 'mesa-4x12', 'ex412-4x12', 'bass-abm', 'twin-2x12', 'mf280b-4x12', 'custom-4x12', 'bass-trace', 'flat-no-cab'];
 async function startDemo() {
   const sim = await import('./sim.js');
-  demo = true; sim.simSetup({ version: [0, 30], models: DEMO_AMPS, irs: DEMO_CABS }); $('demoBanner').hidden = false; log('demo mode: simulated device');
+  demo = true; sim.simSetup({ version: [0, 31], models: DEMO_AMPS, irs: DEMO_CABS }); $('demoBanner').hidden = false; log('demo mode: simulated device');
   await connect(sim.simAccess()); installer.refresh();
 }
 
@@ -400,9 +411,9 @@ async function fromTone3000Callback() {
 
 // ---------- Presets ----------
 // dev.presetRead / presetWrite carry a whole preset, with its effects if the pedal has them.
-let presets = [], uncommitted = false, bulk = false;
+let presets = [], groups = null, uncommitted = false, bulk = false;      // groups: { names, of } (midi.js), null = this pedal has none. A free slot is null in presets.
 
-async function readPresets() { const a = []; for (let i = 0; i < N_PRESETS; i++) a.push(await dev.presetRead(i)); return a; }
+async function readPresets() { groups = await dev.groupsGet(); const a = []; for (let i = 0; i < dev.slots; i++) a.push(!groups || groups.of[i] >= 0 ? await dev.presetRead(i) : null); return a; }
 async function loadPresets() {
   bulk = true;
   try { presets = await readPresets(); renderPresets(); } catch (e) { fail(e); } finally { bulk = false; }
@@ -447,32 +458,153 @@ const wanted = (p, text) => { const q = $('search').value.trim().toLowerCase(); 
 $('kindBar').replaceChildren(...KINDS.map(([k, text]) => { const b = mk('button', text); b.onclick = () => { kind = k; markPick($('kindBar'), KINDS.findIndex((x) => x[0] === k)); renderPresets(); renderLibrary(); }; return b; }));
 markPick($('kindBar'), 0);
 
+const shut = new Set();                                                  // names of groups that are folded up
+const rowOf = (i) => [...$('presetList').children].find((li) => +li.dataset.i === i && !li.dataset.g);
+function presetRow(p, i) {
+  const num = presetNum(i), li = mk('li'), pick = mk('button', '', 'pick'), cap = mk('button', '\u2913', 'act');
+  li.dataset.i = i; li.draggable = true;
+  pick.append(mk('span', num, 'num'), p.name ? mk('span', p.name, 'n') : mk('span', 'No name', 'n none'), dots(p));
+  pick.onclick = () => selectPreset(i); pick.ondblclick = () => renamePreset(i);
+  pick.onkeydown = (e) => { if (e.key === 'F2') renamePreset(i); if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const to = grp.near(groups, i, e.key === 'ArrowUp' ? -1 : 1, presets.length); if (to !== i) swapPresets(i, to).then(() => rowOf(to)?.children[0]?.focus()); } };
+  pick.title = groups ? 'Click to play it. Drag it onto another one to swap them (Alt + arrow key), or onto a group to move it there. F2 renames.' : 'Click to play it. Drag it onto another one to swap them (Alt + arrow key). F2 renames.';
+  cap.title = 'Store the current sound here'; cap.setAttribute('aria-label', `Store the current sound in preset ${num}`);
+  cap.onclick = async () => {
+    if (i !== st?.preset && !await ask({ title: `Store the current sound in preset ${num}?`, text: `This replaces the sound of ${p.name ? `"${p.name}"` : 'that preset'}. Its name stays.`, ok: 'Replace' })) return;
+    try { await capturePreset(i); uncommitted = true; renderPresets(); log(`stored the current sound in preset ${num}`); } catch (e) { fail(e); }
+  };
+  li.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-preset', String(i)); e.dataTransfer.effectAllowed = 'move'; });
+  dropOn(li, 'text/x-preset', (from) => { if (from === i) return; if (groups && groups.of[from] !== groups.of[i]) moveToGroup(from, groups.of[i]); else swapPresets(from, i); });
+  li.append(pick, cap);
+  return li;
+}
+function dropOn(li, kind, run) {
+  li.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes(kind)) { e.preventDefault(); li.classList.add('over'); } });
+  li.addEventListener('dragleave', () => li.classList.remove('over'));
+  li.addEventListener('drop', (e) => { const from = e.dataTransfer.getData(kind); li.classList.remove('over'); if (from !== '') { e.preventDefault(); run(+from); } });
+}
+function groupRow(g, n) {
+  const name = groups.names[g], li = mk('li', '', 'group'), open = !shut.has(name), fold = mk('button', '', 'pick'), ren = mk('button', '\u270e', 'gact'), del = mk('button', '\u00d7', 'gact');
+  li.dataset.g = String(g); li.draggable = true;
+  fold.append(mk('span', open ? '\u25be' : '\u25b8', 'fold'), mk('span', name, 'n'), mk('span', String(n), 'num'));
+  fold.setAttribute('aria-expanded', String(open)); fold.title = 'Fold or unfold. Drop presets here to move them into this group. Drag it onto another group to swap their order.';
+  fold.onclick = () => { if (open) shut.add(name); else shut.delete(name); renderPresets(); };
+  ren.title = 'Rename this group'; ren.setAttribute('aria-label', `Rename the group ${name}`); ren.onclick = () => renameGroup(g);
+  del.title = 'Remove this group'; del.setAttribute('aria-label', `Remove the group ${name}`); del.onclick = () => removeGroup(g);
+  li.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-group', String(g)); e.dataTransfer.effectAllowed = 'move'; });
+  dropOn(li, 'text/x-preset', (i) => moveToGroup(i, g)); dropOn(li, 'text/x-group', (from) => { if (from !== g) swapGroups(from, g); });
+  li.append(fold, ren, del);
+  return li;
+}
 function renderPresets() {
-  const ol = $('presetList'), rows = [];
-  presets.forEach((p, i) => {
-    const num = presetNum(i);
-    if (!wanted(p, `${num} ${p.name}`)) return;
-    const li = mk('li'), pick = mk('button', '', 'pick'), cap = mk('button', '\u2913', 'act');
-    li.dataset.i = i; li.draggable = true;
-    pick.append(mk('span', num, 'num'), p.name ? mk('span', p.name, 'n') : mk('span', 'No name', 'n none'), dots(p));
-    pick.onclick = () => selectPreset(i); pick.ondblclick = () => renamePreset(i);
-    pick.onkeydown = (e) => { if (e.key === 'F2') renamePreset(i); if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const to = i + (e.key === 'ArrowUp' ? -1 : 1); if (to >= 0 && to < presets.length) swapPresets(i, to).then(() => $('presetList').children[to]?.children[0]?.focus()); } };
-    pick.title = 'Click to play it. Drag it onto another one to swap them (Alt + arrow key). F2 renames.';
-    cap.title = 'Store the current sound here'; cap.setAttribute('aria-label', `Store the current sound in preset ${num}`);
-    cap.onclick = async () => {
-      if (i !== st?.preset && !await ask({ title: `Store the current sound in preset ${num}?`, text: `This replaces the sound of ${p.name ? `"${p.name}"` : 'that preset'}. Its name stays.`, ok: 'Replace' })) return;
-      try { await capturePreset(i); uncommitted = true; renderPresets(); log(`stored the current sound in preset ${num}`); } catch (e) { fail(e); }
-    };
-    li.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-preset', String(i)); e.dataTransfer.effectAllowed = 'move'; });
-    li.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-preset')) { e.preventDefault(); li.classList.add('over'); } });
-    li.addEventListener('dragleave', () => li.classList.remove('over'));
-    li.addEventListener('drop', (e) => { e.preventDefault(); li.classList.remove('over'); const from = e.dataTransfer.getData('text/x-preset'); if (from !== '' && +from !== i) swapPresets(+from, i); });
-    li.append(pick, cap); rows.push(li);
-  });
+  const ol = $('presetList'), rows = [], filter = $('search').value.trim() || kind, show = (p, i) => p && wanted(p, `${presetNum(i)} ${p.name} ${groups ? groups.names[groups.of[i]] : ''}`);
+  if (groups) for (const g of grp.list(groups)) {
+    const all = grp.members(groups, g), some = all.filter((i) => show(presets[i], i));
+    if (filter && !some.length) continue;
+    rows.push(groupRow(g, all.length));
+    if (filter || !shut.has(groups.names[g])) rows.push(...some.map((i) => presetRow(presets[i], i)));
+  } else presets.forEach((p, i) => { if (show(p, i)) rows.push(presetRow(p, i)); });
   ol.replaceChildren(...rows);
   if (!rows.length) ol.append(mk('li', presets.length ? 'No preset like this.' : 'Reading the presets \u2026', 'empty'));
+  for (const id of ['groupNew', 'edSaveNew', 'edGroup', 'tryAdd']) $(id).hidden = !groups;
+  if (groups) {
+    say('freeInfo', `${grp.free(groups).length} of ${groups.of.length} places free`);
+    $('edGroup').replaceChildren(...grp.list(groups).map((g) => new Option(groups.names[g], String(g))), new Option('New group \u2026', 'new'), new Option('Remove from pedal \u2026', 'free'));
+  } else say('freeInfo', '');
   markCurrentPreset();
   presetInfo();
+  renderLibrary();
+}
+
+// ---------- Groups of presets ----------
+/** Runs a change of groups or presets on the pedal; afterwards the list is drawn again, also if it stopped half way. */
+async function edit(run) {
+  if (bulk) return false;
+  bulk = true;
+  try { await run(); return true; } catch (e) { fail(e); return false; } finally { bulk = false; renderPresets(); }
+}
+const putInto = async (i, g) => { await dev.groupPut(i, g); groups.of[i] = g; uncommitted = true; };
+const nameIt = async (g, name) => { await dev.groupName(g, name); groups.names[g] = name; uncommitted = true; };
+async function askGroupName(title, ok, value = '', text = 'Up to 16 characters, for example the name of a song, "Fuzz" or "Covers".') {
+  const nn = await ask({ title, text, ok, input: { value, max: 16 } });
+  return nn === null ? null : grp.clean(nn);
+}
+/** Makes a group and returns its number, or -1 */
+async function newGroup() {
+  const g = groups.names.indexOf('');
+  if (g < 0) { toast('The pedal holds 16 groups. Remove or rename one first.'); return -1; }
+  const name = await askGroupName('New group', 'Create');
+  if (!name) return -1;
+  return await edit(() => nameIt(g, name)) ? g : -1;
+}
+async function renameGroup(g) {
+  const name = await askGroupName(`Rename "${groups.names[g]}"`, 'Rename', groups.names[g]);
+  if (name && name !== groups.names[g]) await edit(() => nameIt(g, name));
+}
+async function moveToGroup(i, g) {
+  const was = groups.of[i];
+  if (was === g || !presets[i]) return;
+  if (await edit(() => putInto(i, g))) toast(`${presets[i].name || presetNum(i)} is in "${groups.names[g]}" now.`, 'Undo', () => edit(() => putInto(i, was)));
+}
+async function swapGroups(a, b) {                                        // the order of groups is the order on the pedal
+  const A = grp.members(groups, a), B = grp.members(groups, b), [na, nb] = [groups.names[a], groups.names[b]];
+  await edit(async () => { await nameIt(a, nb); await nameIt(b, na); for (const i of A) await putInto(i, b); for (const i of B) await putInto(i, a); });
+}
+/** Frees slots. Their sounds stay in the pedal until something else is stored there, so this can be undone. */
+async function freeSlots(list, g, what) {
+  const name = groups.names[g], empty = list.length === grp.members(groups, g).length && what === 'group', kept = list.map((i) => presets[i]);
+  const left = groups.of.findIndex((x, i) => x >= 0 && !list.includes(i));
+  if (left < 0) return toast('At least one preset has to stay on the pedal.');
+  const play = list.includes(st?.preset);
+  if (play) await selectPreset(grp.near(groups, st.preset, -1, presets.length, list) ?? left);
+  if (!await edit(async () => { for (const i of list) { await putInto(i, -1); presets[i] = null; } if (empty) await nameIt(g, ''); })) return;
+  toast(what === 'group' ? `The group "${name}" is removed.` : `${kept[0].name || 'The preset'} is removed.`, 'Undo', () => edit(async () => { if (empty) await nameIt(g, name); for (const [k, i] of list.entries()) { await putInto(i, g); presets[i] = kept[k]; } }));
+}
+async function removeGroup(g) {
+  const list = grp.members(groups, g);
+  if (!list.length) { await edit(() => nameIt(g, '')); return; }
+  if (await ask({ title: `Remove "${groups.names[g]}"?`, text: [`Its ${list.length === 1 ? 'preset goes' : `${list.length} presets go`} with it, and the places are free for others.`, 'To keep them, drag them into another group first.'], ok: 'Remove' })) await freeSlots(list, g, 'group');
+}
+$('groupNew').onclick = () => newGroup();
+$('edGroup').onchange = async () => {
+  const i = st?.preset, v = $('edGroup').value;
+  if (!groups || !presets[i]) return;
+  if (v === 'new') { const g = await newGroup(); if (g >= 0) await moveToGroup(i, g); }
+  else if (v === 'free') { if (await ask({ title: `Remove ${presets[i].name ? `"${presets[i].name}"` : `preset ${presetNum(i)}`} from the pedal?`, text: 'Its place is free for another sound then.', ok: 'Remove' })) await freeSlots([i], groups.of[i], 'preset'); }
+  else await moveToGroup(i, +v);
+  markCurrentPreset();
+};
+/** The sound that plays as a new preset in the group of the current one */
+async function saveAsNew(name) {
+  const i = grp.free(groups)[0], g = Math.max(0, groups.of[st.preset]);
+  if (i === undefined) return toast('All 96 places are in use. Remove a preset first.');
+  const nn = await ask({ title: 'Save as a new preset', text: [`In the group "${groups.names[g]}", place ${presetNum(i)}. The preset you started from stays as it is stored.`, 'Name, up to 16 characters:'], ok: 'Save', input: { value: name, max: 16 } });
+  if (nn === null) return;
+  const done = await edit(async () => {
+    await dev.presetCapture(i); const p = { ...(await dev.presetRead(i)), name: nn.slice(0, 16) }; await dev.presetWrite(i, p); presets[i] = p; await putInto(i, g);
+    await dev.presetSelect(i); forgetEdits(); await dev.presetCommit(); uncommitted = false; force = true; past.clear(); endTry(); setCompare(null);
+  });
+  if (done) toast(`"${nn}" is preset ${presetNum(i)} now.`);
+}
+$('edSaveNew').onclick = () => { if (!applying && st) saveAsNew(presets[st.preset]?.name || ''); };
+$('tryAdd').onclick = () => { if (trying && st) saveAsNew(trying.name); };
+/** Presets of the library as a group on the pedal. Nothing that is there is replaced. */
+async function addGroup(name, list) {
+  const free = grp.free(groups); let g = groups.names.indexOf(name);
+  if (list.length > free.length) return toast(`This needs ${list.length} free places, the pedal has ${free.length}. Remove a group or some presets first.`);
+  if (g < 0) g = groups.names.indexOf('');
+  if (g < 0) return toast('The pedal holds 16 groups. Remove one first.');
+  const fits = list.map((p) => ({ p, ...fitSound(p, { nAmp: names.models.length, nCab: names.irs.length, hasFx: dev.hasFx, fxAvail: dev.fxAvail }) })), missing = [...new Set(fits.flatMap((x) => x.missing))];
+  if (!await ask({ title: `Add "${name}" to the pedal?`, text: [`${list.length} presets go to free places, as a group. Nothing on the pedal is replaced.`, missing.length && `Some of them will play without ${missing.join(' and ')}, because this pedal does not have that.`], ok: 'Add' })) return;
+  const done = await edit(async () => {
+    if (groups.names[g] !== name) await nameIt(g, name);
+    for (const [k, { p, sound: x }] of fits.entries()) {
+      say('presetInfo', `Writing ${k + 1} of ${fits.length}: ${p.name}`);
+      const q = { ...p, name: p.name.slice(0, 16), model: x.model, ir: x.ir, cabR: x.cabR }; delete q.group; delete q.slot;
+      await dev.presetWrite(free[k], q); presets[free[k]] = q; await putInto(free[k], g);
+    }
+    await dev.presetCommit(); uncommitted = false;
+  });
+  if (done) { showLib(false); toast(`"${name}" is on the pedal: ${fits.length} presets.`, 'Play it', () => selectPreset(free[0])); }
 }
 async function swapPresets(a, b) {
   if (st?.presetDirty && (st.preset === a || st.preset === b)) return toast('Save your changes to this preset first, then move it.');
@@ -526,12 +658,13 @@ $('surprise').onclick = () => {
 
 // ---------- Sound library: play a sound without storing it ----------
 const endTry = () => { trying = null; $('tryBar').hidden = true; for (const li of $('libList').children) li.classList.remove('cur'); };
-const LIB = [['presets-harmony-synths.json', 'Harmonies, octaves and synths, effects only'], ['presets-harmony-amps.json', 'Harmonies, octaves and synths with an amp'], ['presets-synth-bank.json', 'Synths, arpeggios and textures'], ['presets-all.json', 'Amps'], ['presets-effects-only.json', 'Effects only, for a real amp']];
+// [file, title, name as a group on the pedal]. A file whose presets name their group is shown group by group.
+const LIB = [['presets-groups.json'], ['presets-harmony-synths.json', 'Harmonies, octaves and synths, effects only', 'Harmony Synths'], ['presets-harmony-amps.json', 'Harmonies, octaves and synths with an amp', 'Harmony Amps'], ['presets-synth-bank.json', 'Synths, arpeggios and textures', 'Synth Bank'], ['presets-all.json', 'Amps', 'Amps'], ['presets-effects-only.json', 'Effects only, for a real amp', 'Effects Only']];
 async function loadLibrary() {
   if (library) return;
   $('libList').replaceChildren(mk('li', 'Reading the library \u2026', 'empty'));
   const got = [];
-  for (const [file, title] of LIB) for (const base of ['sounds/', '../sounds/real/']) { const r = await fetch(base + file).catch(() => null); if (r?.ok) { got.push({ title, list: parseBackup(JSON.stringify(await r.json())).presets }); break; } }   // website: sounds/, project folder: ../sounds/real/
+  for (const [file, title, add] of LIB) for (const base of ['sounds/', '../sounds/real/']) { const r = await fetch(base + file).catch(() => null); if (r?.ok) { const { presets: list } = parseBackup(JSON.stringify(await r.json())); got.push(...(title ? [{ title, add, list }] : grp.byName(list))); break; } }   // website: sounds/, project folder: ../sounds/real/
   library = got; renderLibrary();
 }
 function renderLibrary() {
@@ -539,7 +672,11 @@ function renderLibrary() {
   const rows = [], seen = new Set();
   for (const g of library) {
     const list = g.list.filter((p) => !seen.has(p.name) && wanted(p, p.name)); for (const p of g.list) seen.add(p.name);
-    if (list.length) rows.push(mk('li', g.title, 'group'));
+    if (list.length) {
+      const li = mk('li', '', 'group'), b = mk('button', `Add ${g.list.length}`, 'gadd'); li.append(mk('span', g.title, 'n'));
+      if (groups) { b.title = `Put these ${g.list.length} presets on the pedal as the group "${g.add}"`; b.onclick = () => addGroup(g.add, g.list); li.append(b); }
+      rows.push(li);
+    }
     for (const p of list) { const li = mk('li'), b = mk('button', '', 'pick'); b.append(mk('span', p.name, 'n'), dots(p)); b.title = 'Click to play it. Nothing is stored.'; b.onclick = () => trySound(p, li); li.append(b); if (trying?.name === p.name) li.classList.add('cur'); rows.push(li); }
   }
   $('libList').replaceChildren(...(rows.length ? rows : [mk('li', library.length ? 'No sound like this.' : 'The library was not found next to this page.', 'empty')]));
@@ -577,9 +714,11 @@ function toast(text, label = '', run = null) {
 
 function markCurrentPreset() {
   if (!st || st.preset < 0) return;
-  [...$('presetList').children].forEach((li) => { const cur = +li.dataset.i === st.preset; li.classList.toggle('cur', cur); li.children[0]?.setAttribute?.('aria-current', String(cur)); });
+  if (groups && !presets[st.preset] && !bulk && presets.length) { groups = null; loadPresets(); return; }      // made on the pedal meanwhile
+  if (groups) $('edGroup').value = String(groups.of[st.preset]);
+  [...$('presetList').children].forEach((li) => { if (li.dataset.g) return; const cur = +li.dataset.i === st.preset; li.classList.toggle('cur', cur); li.children[0]?.setAttribute?.('aria-current', String(cur)); });
   $('edLabel').textContent = presetNum(st.preset); $('edName').textContent = presets[st.preset]?.name || 'No name';
-  $('edDirty').hidden = !st.presetDirty; $('edSave').disabled = $('edRename').disabled = !dev.connected || !presets[st.preset];
+  $('edDirty').hidden = !st.presetDirty; $('edSave').disabled = $('edRename').disabled = $('edSaveNew').disabled = $('edGroup').disabled = !dev.connected || !presets[st.preset];
 }
 
 async function commitPresets() {
@@ -610,22 +749,40 @@ async function exportPresets() {
   try {
     presets = await readPresets(); renderPresets();                    // read again: presets may have been saved on the pedal meanwhile
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([makeBackup(presets)], { type: 'application/json' })); a.download = 'ge150-presets.json'; a.click();
+    a.href = URL.createObjectURL(new Blob([makeBackup(presets, groups)], { type: 'application/json' })); a.download = 'ge150-presets.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     const dirty = st?.presetDirty ? ['The current sound has unsaved changes. They are not in the file.'] : [];
-    notice(dev.hasFx ? 'All 32 presets saved to a file, with their effects.' : 'All 32 presets saved to a file. The firmware of this pedal has no effects, so the file has none.', dirty.length ? 'warn' : 'info', { steps: dirty });
+    notice(groups ? `${presets.filter(Boolean).length} presets in ${grp.list(groups).length} groups saved to a file, with their effects.` : dev.hasFx ? 'All 32 presets saved to a file, with their effects.' : 'All 32 presets saved to a file. The firmware of this pedal has no effects, so the file has none.', dirty.length ? 'warn' : 'info', { steps: dirty });
   } catch (e) { fail(e); } finally { bulk = false; }
 }
 
 async function importPresets(file) {
-  let list, withoutFx, written = 0;
-  try { ({ presets: list, withoutFx } = parseBackup(await file.text())); } catch (e) { return fail(e); }      // nothing is written if any preset is damaged
-  if (!await ask({ title: `Load ${list.length} presets?`, text: [`They replace presets 1 to ${list.length}. Nothing is permanent until you store it in the pedal.`], ok: 'Load' })) return;
+  let list, withoutFx, whole, written = 0;
+  try { ({ presets: list, withoutFx, groups: whole } = parseBackup(await file.text())); } catch (e) { return fail(e); }      // nothing is written if any preset is damaged
+  const left = groups ? 0 : Math.max(0, list.length - dev.slots);
+  if (left) list = list.slice(0, dev.slots);
+  if (!groups) whole = null;
+  const slot = (k) => (whole ? list[k].slot - 1 : k);
+  if (whole) { if (!await ask({ title: `Load ${list.length} presets in ${whole.length} groups?`, text: ['They replace all presets and groups on the pedal. Save a copy first if you want to keep them.', 'Nothing is permanent until you store it in the pedal.'], ok: 'Load' })) return; }
+  else if (!await ask({ title: `Load ${list.length} presets?`, text: [`They replace presets 1 to ${list.length}. Nothing is permanent until you store it in the pedal.`], ok: 'Load' })) return;
   bulk = true;
   try {
     let leftOut = 0;
-    for (const p of list) { if (await dev.presetWrite(written, p)) leftOut++; written++; }
+    if (whole) for (const [g, name] of whole.entries()) await nameIt(g, name);
+    for (const { slot: _, group, ...p } of list) {
+      const i = slot(written);
+      if (await dev.presetWrite(i, p)) leftOut++;
+      if (groups && (whole || groups.of[i] < 0)) await putInto(i, whole ? whole.indexOf(group.trim().slice(0, 16)) : grp.list(groups)[0]);
+      written++;
+    }
+    if (whole) {                                                          // what the file does not have goes
+      const keep = new Set(list.map((p) => p.slot - 1));
+      for (let i = 0; i < groups.of.length; i++) if (!keep.has(i) && groups.of[i] >= 0) await putInto(i, -1);
+      for (let g = whole.length; g < groups.names.length; g++) if (groups.names[g]) await nameIt(g, '');
+      if (!keep.has(st?.preset)) await dev.presetSelect(list[0].slot - 1);
+    }
     const steps = [];
+    if (left) steps.push(`This pedal holds ${dev.slots} presets. The last ${left} of the file were left out. With UI firmware v0.31 it holds 96.`);
     if (leftOut) steps.push(`This pedal does not have all of these effects yet. The effect settings of ${leftOut} ${leftOut === 1 ? 'preset' : 'presets'} were left out. They are still in the file, so keep it.`);
     if (withoutFx && dev.hasFx) steps.push(`${withoutFx === list.length ? 'This backup has' : `${withoutFx} presets in this backup have`} no effect settings. Their effects are at the defaults now, all off.`);
     notice(`${written} presets loaded. Use "Store all in pedal" on the Sound page to keep them.`, steps.length ? 'warn' : 'info', { steps });
@@ -661,7 +818,7 @@ $('btnConnect').onclick = () => { if (dev.connected) connect(); else openTab('ed
 $('wzToEdit').onclick = () => openTab('edit'); $('offInstall').onclick = () => openTab('firmware'); $('offConnect').onclick = () => connect(); $('offDemo').onclick = () => startDemo().catch(fail);
 $('demoExit').onclick = () => location.reload();
 $('search').oninput = () => { renderPresets(); renderLibrary(); }; $('presetToggle').onclick = () => togglePresets(!$('sidebar').classList.contains('open'));
-const stepPreset = (d) => { if (st && st.preset >= 0) selectPreset((st.preset + d + N_PRESETS) % N_PRESETS); };
+const stepPreset = (d) => { if (st && st.preset >= 0) { const to = grp.near(groups, st.preset, d, dev.slots); if (to !== st.preset) selectPreset(to); } };
 $('presetPrev').onclick = () => stepPreset(-1); $('presetNext').onclick = () => stepPreset(1); $('edRename').onclick = () => renamePreset(st.preset);
 $('edSave').onclick = async () => {
   if (applying || !st) return;

@@ -138,7 +138,7 @@ def synth_bank(flat):
 
 # Harmonies, octaves and synths for DSP firmware v0.15. LEVELS: master that makes them equally loud (render.py --bank --set).
 # Harmonies need the key that is played: change "Key" in the effect to yours. Gates are low: since v0.14 the input is quiet, and the hiss filter does not need the gate.
-LEVELS = {'Twin Horizons': 60, 'Sixth Sense': 67, 'Fifth Column': 73, 'Velvet Choir': 84, 'Campfire Duo': 69, 'Glass Mandolin': 75, 'Basement Giant': 65, 'Iron Octaves': 67, 'Octane Fuzz': 63, 'Metal Shop': 84, 'Mirror Lake': 94, 'Tape Garden': 62, 'Drift Blues': 54, 'Under The Ice': 58, 'Eighties Tower': 68, 'Gated Thunder': 62, 'Panorama Surf': 85, 'Talking Plexi': 69, 'Step Ladder': 51, 'Chapel Organ': 99, 'Pad Under Glass': 98, 'Sync Or Swim': 60, 'Duo Brass': 80, 'Whale Bass': 67, 'Thirds In Em': 100, 'Sixths In Am': 99, 'Triads In G': 99, 'Octave Shadow': 100, 'Sub Marine': 90, 'Octave Ladder': 93, 'Fuzz Pyramid': 99, 'Velvet Sky': 98, 'Cathedral Pad': 98, 'Slow Sunrise': 98, 'Pad Sequencer': 87, 'Razor Sync': 100, 'Turbo Lead': 99, 'Duet In Am': 95, 'Fifth Engine': 98, 'Brass Section': 94, 'Bass Brothers': 94, 'Sunday Organ': 99, 'Midnight Organ': 99, 'Rock Organ': 98, 'Talk To Me': 99, 'Robot Vowels': 99, 'Yoi Yoi': 99, 'Step Machine': 88, 'Acid Steps': 100, 'Chiptune Steps': 91, 'Deep Trench': 65, 'Gate Crash': 100, 'Tape Drift': 93, 'Wide Load': 100, 'Seasick Sailor': 97, 'Orbit': 100}
+LEVELS = {'Twin Horizons': 60, 'Sixth Sense': 67, 'Fifth Column': 73, 'Velvet Choir': 84, 'Campfire Duo': 69, 'Glass Mandolin': 75, 'Basement Giant': 65, 'Iron Octaves': 67, 'Octane Fuzz': 63, 'Metal Shop': 84, 'Mirror Lake': 94, 'Tape Garden': 62, 'Drift Blues': 54, 'Under The Ice': 58, 'Eighties Tower': 68, 'Gated Thunder': 62, 'Panorama Surf': 85, 'Talking Plexi': 69, 'Step Ladder': 51, 'Chapel Organ': 99, 'Pad Under Glass': 98, 'Sync Or Swim': 60, 'Duo Brass': 80, 'Whale Bass': 67, 'Thirds In Em': 100, 'Sixths In Am': 99, 'Triads In G': 99, 'Octave Shadow': 100, 'Sub Marine': 90, 'Octave Ladder': 93, 'Fuzz Pyramid': 99, 'Velvet Sky': 98, 'Cathedral Pad': 98, 'Slow Sunrise': 98, 'Pad Sequencer': 87, 'Razor Sync': 100, 'Turbo Lead': 99, 'Duet In Am': 95, 'Fifth Engine': 98, 'Brass Section': 94, 'Bass Brothers': 94, 'Sunday Organ': 99, 'Midnight Organ': 99, 'Rock Organ': 98, 'Talk To Me': 99, 'Robot Vowels': 99, 'Yoi Yoi': 99, 'Step Machine': 88, 'Acid Steps': 100, 'Chiptune Steps': 91, 'Deep Trench': 65, 'Gate Crash': 100, 'Tape Drift': 93, 'Wide Load': 100, 'Seasick Sailor': 97, 'Orbit': 100, 'Fuzz Monarch': 100, 'Lava Bass': 100, 'Wasp Nest': 100, 'Molten Duo': 100, 'Octo Beast': 100, 'Fuzz Organ': 100, 'Velcro Ramp': 100, 'Fuzz Aurora': 100, 'Chrome Razor': 100, 'Diesel Sub': 100, 'Hammer Sync': 100, 'Angry Vowels': 100, 'Twin Turbines': 100, 'Grinder Steps': 100, 'Overheated Pad': 94, 'Broken Modem': 100, 'Night Drive': 99, 'Morning Steps': 87, 'Crystal Cave': 96, 'Level Select': 100, 'Slow Orbit': 97, 'Triplet Falls': 89, 'Jazz Robot': 99, 'Octave Pulse': 99, 'Fuzz Runner': 100, 'Boss Battle': 100, 'Burnt Circuit': 100, 'Rust Staircase': 100, 'Chainsaw Waltz': 100, 'Acid Ladder': 95, 'Magma Chords': 100, 'Glitch Parade': 100, 'Plexi Moog': 70, 'Stoner Synth': 72, 'Recto Sync': 64, 'Arp In The Amp': 74, 'Arena Arpeggio': 59, 'Harmony Fuzz': 85, 'Organ Stack': 67, 'Duo Overdrive': 91, 'City Intro': 92, 'City Verse': 96, 'City Chorus': 70, 'City Bridge': 84, 'City Solo': 66, 'City Outro': 100}
 
 
 def harmony_amps():
@@ -212,6 +212,75 @@ def harmony_effects(flat):
     ]
 
 
+# Presets in groups (folders on the pedal since UI firmware v0.31). The editor puts a whole group on the pedal with one button.
+# In the order that the drive comes after the synth: a fuzz behind a synth makes it growl, a fuzz on two notes at a time would only make noise.
+def grouped(flat):
+    hot = (36, 34, 60)
+    def s(name, **fx): return preset(name, cab=flat, gate=hot if 'drive' in fx else (25, 70, 40), **fx) | dict(amp=[50] * 5 + [LEVELS.get(name, 100)])
+    def a(name, model, cab, tone, **k): return preset(name, model, cab, (*tone, LEVELS.get(name, 60)), **(dict(gate=hot) | k))
+    return {
+        'Fuzz Synths': [
+            s('Fuzz Monarch', fx=(LEAD, (62, 24, 56)), drive=(FUZZ, (62, 46, 64)), delay=(TAPE, (380, 30, 22)), reverb=(PLATE, (42, 48, 16))),
+            s('Lava Bass', fx=(SBASS, (34, 74, 56)), drive=(FUZZ, (74, 40, 79)), reverb=(ROOM, (24, 42, 10))),
+            s('Wasp Nest', fx=(SYNC, (66, 82, 52)), drive=(FUZZ, (55, 62, 76)), mod=(FLANGER, (12, 50, 34)), delay=(DIGI, (300, 24, 16))),
+            s('Molten Duo', fx=(DUO, (FIFTH, key('Em'), 54)), drive=(FUZZ, (48, 44, 77)), mod=(DETUNE, (34, 30, 40)), reverb=(PLATE, (40, 44, 16))),
+            s('Octo Beast', fx=(SBASS, (52, 55, 56)), drive=(OCTFUZZ, (60, 48, 77)), reverb=(ROOM, (30, 44, 12))),
+            s('Fuzz Organ', fx=(ORGAN, (82, 20, 54)), drive=(FUZZ, (44, 46, 70)), mod=(ROTARY, (70, 70, 100)), reverb=(HALL, (48, 46, 18))),
+            s('Velcro Ramp', fx=(CRUSH, (34, 30, 52)), drive=(FUZZ, (88, 56, 56)), mod=(STEP, (N8, 62, 70)), delay=(DIGI, (450, 26, 18))),
+            s('Fuzz Aurora', fx=(PAD, (66, 42, 66)), drive=(FUZZ, (36, 42, 61)), mod=(PHASER, (9, 60, 46)), delay=(DUAL, (560, 40, 26)), reverb=(HALL, (78, 46, 34))),
+        ],
+        'Distorted Synth': [
+            s('Chrome Razor', fx=(LEAD, (78, 18, 56)), drive=(DIST, (46, 58, 58)), delay=(DUAL, (420, 32, 24)), reverb=(PLATE, (44, 52, 18))),
+            s('Diesel Sub', fx=(SBASS, (44, 62, 56)), drive=(DIST, (58, 46, 83)), mod=(CHORUS, (16, 24, 24))),
+            s('Hammer Sync', fx=(SYNC, (48, 68, 52)), drive=(METAL, (40, 50, 64)), reverb=(GATED, (40, 52, 26))),
+            s('Angry Vowels', fx=(TALK, (AE, 64, 54)), drive=(DIST, (52, 52, 61)), delay=(TAPE, (340, 26, 18))),
+            s('Twin Turbines', fx=(DUO, (THIRD, key('Am'), 54)), drive=(DIST, (40, 54, 68)), mod=(DETUNE, (40, 26, 44)), delay=(ANALOG, (400, 30, 22)), reverb=(PLATE, (46, 48, 18))),
+            s('Grinder Steps', fx=(SBASS, (64, 66, 56)), drive=(METAL, (46, 46, 70)), mod=(STEP, (N16, 66, 88)), reverb=(ROOM, (24, 46, 10))),
+            s('Overheated Pad', fx=(PAD, (74, 30, 64)), drive=(OD, (70, 52, 52)), mod=(CHORUS, (20, 44, 40)), reverb=(HALL, (70, 46, 30))),
+            s('Broken Modem', fx=(CRUSH, (70, 72, 54)), drive=(DIST, (64, 48, 61)), mod=(RING, (34, 36, 38)), delay=(DIGI, (225, 34, 22))),
+        ],
+        'Arpeggios': [
+            s('Night Drive', fx=(ARP, (MIN, N16, 73)), mod=(CHORUS, (24, 40, 38)), delay=(PING, (450, 40, 30)), reverb=(PLATE, (46, 54, 22))),
+            s('Morning Steps', fx=(PARP, (MAJ, N8, 56)), delay=(DUAL, (450, 36, 28)), reverb=(HALL, (64, 52, 30))),
+            s('Crystal Cave', fx=(PARP, (PENTA, N16, 56)), mod=(DETUNE, (36, 24, 44)), delay=(PING, (600, 46, 34)), reverb=(SHIM, (70, 46, 38))),
+            s('Level Select', fx=(ARP, (ARCADE, N16, 58)), mod=(VIBRATO, (40, 14, 100)), delay=(DIGI, (225, 28, 20))),
+            s('Slow Orbit', fx=(ARP, (SUS, N8D, 62)), mod=(PAN, (14, 80, 100)), delay=(TAPE, (700, 46, 32)), reverb=(ABYSS, (74, 56, 38))),
+            s('Triplet Falls', fx=(PARP, (ROLL, N8T, 56)), delay=(ANALOG, (400, 38, 28)), reverb=(PLATE, (58, 50, 28))),
+            s('Jazz Robot', fx=(ARP, (MAJ7, N8T, 74)), mod=(PHASER, (18, 50, 42)), delay=(DUAL, (400, 30, 22)), reverb=(ROOM, (40, 52, 18))),
+            s('Octave Pulse', fx=(ARP, (OCTS, N16, 73)), mod=(FLANGER, (10, 50, 36)), delay=(DIGI, (338, 34, 24)), reverb=(ROOM, (32, 52, 14))),
+        ],
+        'Fuzz Arps': [
+            s('Fuzz Runner', fx=(ARP, (MIN, N16, 56)), drive=(FUZZ, (58, 48, 65)), delay=(DIGI, (225, 26, 18))),
+            s('Boss Battle', fx=(ARP, (DIM, N16T, 56)), drive=(DIST, (60, 54, 66)), mod=(FLANGER, (16, 56, 36)), reverb=(GATED, (36, 52, 22))),
+            s('Burnt Circuit', fx=(ARP, (FIFTHS, N16, 56)), drive=(OCTFUZZ, (56, 50, 69)), delay=(TAPE, (450, 32, 22)), reverb=(ROOM, (28, 48, 12))),
+            s('Rust Staircase', fx=(PARP, (MIN7, N8, 54)), drive=(FUZZ, (46, 44, 64)), delay=(TAPE, (600, 38, 26)), reverb=(PLATE, (50, 44, 22))),
+            s('Chainsaw Waltz', fx=(ARP, (ROLL, N8T, 56)), drive=(METAL, (44, 48, 65)), delay=(PING, (400, 30, 20)), reverb=(PLATE, (40, 48, 14))),
+            s('Acid Ladder', fx=(ARP, (PENTA, N16, 58)), drive=(DIST, (44, 58, 52)), mod=(STEP, (N16D, 72, 72)), delay=(DUAL, (338, 32, 22))),
+            s('Magma Chords', fx=(ARP, (SUS, N8, 58)), drive=(FUZZ, (70, 40, 67)), mod=(CHORUS, (18, 40, 36)), reverb=(HALL, (62, 42, 26))),
+            s('Glitch Parade', fx=(ARP, (ARCADE, N32, 56)), drive=(DIST, (36, 56, 71)), mod=(SLICER, (N8, TRES, 86)), delay=(PING, (300, 34, 24))),
+        ],
+        'Synth + Amp': [
+            a('Plexi Moog', JCM, C_1960, (40, 50, 52, 50, 48), fx=(LEAD, (52, 30, 54)), delay=(ANALOG, (380, 28, 20)), reverb=(PLATE, (42, 48, 16))),
+            a('Stoner Synth', SHIRLEY, C_MF, (44, 52, 50, 48, 46), fx=(SBASS, (40, 50, 54)), drive=(FUZZ, (52, 42, 46)), reverb=(ROOM, (28, 42, 10))),
+            a('Recto Sync', E5152, C_MESA, (36, 50, 50, 50, 48), gate=(44, 20, 74), fx=(SYNC, (50, 62, 50)), reverb=(ROOM, (24, 46, 10))),
+            a('Arp In The Amp', AC15, C_OPEN, (44, 48, 52, 48, 48), fx=(ARP, (MIN7, N16, 56)), delay=(DUAL, (450, 32, 24)), reverb=(PLATE, (46, 52, 20))),
+            a('Arena Arpeggio', SPLAWN, C_JCM, (36, 50, 52, 54, 50), fx=(PARP, (MAJ, N16, 50)), delay=(PING, (450, 34, 22)), reverb=(HALL, (52, 48, 20))),
+            a('Harmony Fuzz', MAGNA, C_OPEN, (46, 50, 54, 50, 48), fx=(HARM, (THIRD, key('Em'), 48)), drive=(FUZZ, (46, 46, 48)), delay=(TAPE, (400, 28, 20)), reverb=(PLATE, (44, 46, 18))),
+            a('Organ Stack', JCM, C_JCM, (40, 50, 52, 48, 46), fx=(ORGAN, (74, 30, 58)), mod=(ROTARY, (68, 68, 100)), reverb=(PLATE, (44, 46, 18))),
+            a('Duo Overdrive', TWIN, C_TWIN, (48, 52, 54, 40, 44), fx=(DUO, (SIXTH, key('Am'), 52)), drive=(OD, (52, 52, 52)), delay=(ANALOG, (420, 30, 22)), reverb=(PLATE, (48, 48, 22))),
+        ],
+        # one song in six presets, all in E minor: rename the group and the parts for your own
+        'Song Neon City': [
+            s('City Intro', fx=(PARP, (MIN, N8, 56)), mod=(CHORUS, (16, 40, 36)), delay=(DUAL, (600, 42, 32)), reverb=(HALL, (76, 48, 38))),
+            a('City Verse', TWIN, C_COMBO, (46, 54, 54, 38, 44), gate=(25, 70, 40), fx=(COMP, (48, 42, 50)), mod=(DETUNE, (30, 30, 42)), delay=(PING, (450, 34, 24)), reverb=(PLATE, (50, 52, 24))),
+            a('City Chorus', SPLAWN, C_JCM, (46, 50, 52, 54, 50), fx=(OCT, (40, 0, 50)), mod=(DETUNE, (36, 30, 40)), reverb=(PLATE, (42, 48, 16))),
+            s('City Bridge', fx=(PAD, (56, 60, 74)), mod=(STEP, (N8, 44, 56)), delay=(DUAL, (600, 40, 28)), reverb=(ABYSS, (78, 58, 40))),
+            a('City Solo', JCM, C_1960, (48, 50, 55, 52, 50), fx=(HARM, (THIRD, key('Em'), 48)), delay=(TAPE, (450, 34, 26)), reverb=(PLATE, (52, 50, 24))),
+            s('City Outro', fx=(ARP, (MIN7, N16, 58)), drive=(FUZZ, (40, 44, 50)), delay=(TAPE, (600, 50, 34)), reverb=(HALL, (82, 44, 38))),
+        ],
+    }
+
+
 def quiet(p):
     """Gate for the real pedal: its input idles at -40 .. -37 dBFS (measured), behind the hiss filter at -57 .. -51, so every gate opens at -47 dBFS (55) and closes 3 dB lower. Needs DSP firmware 0.7: the filter runs with the gate. Presets without a gate of their own get a slow, shallow one."""
     p['gate'] = [55, *(p['gate'][1:] if p['nsOn'] else (80, 35))]; p['nsOn'] = True
@@ -220,6 +289,6 @@ def quiet(p):
 
 if __name__ == '__main__':
     amp, fx = (REAL, effects_only(C_FLAT)) if '--real' in sys.argv else (AMP, effects_only(FLAT)); amp, fx = ([quiet(p) for p in l] if '--real' in sys.argv else l for l in (amp, fx)); syn = [quiet(p) for p in synth_bank(C_FLAT if '--real' in sys.argv else FLAT)]; os.makedirs(sys.argv[1], exist_ok=True)
-    new = [('presets-harmony-amps.json', harmony_amps()), ('presets-harmony-synths.json', harmony_effects(C_FLAT))] if '--real' in sys.argv else []
+    new = [('presets-harmony-amps.json', harmony_amps()), ('presets-harmony-synths.json', harmony_effects(C_FLAT)), ('presets-groups.json', [dict(name=p['name'], group=g) | p for g, l in grouped(C_FLAT).items() for p in l])] if '--real' in sys.argv else []
     for f, p in (('presets-all.json', amp + fx[:12]), ('presets-effects-only.json', fx), ('presets-synth-bank.json', syn), *new):
         json.dump(dict(format='OpenGE150-presets', version=2, presets=p), open(os.path.join(sys.argv[1], f), 'w'), indent=1); print(f, len(p))

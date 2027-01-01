@@ -27,8 +27,9 @@
     <h2>Quick reference</h2>
     <table class="midi">
       <tr><th>Control</th><th>Action</th><th>Function</th></tr>
-      <tr><td>Left foot switch</td><td>press / hold</td><td>Previous preset / tuner</td></tr>
-      <tr><td>Right foot switch</td><td>press / hold</td><td>Next preset / looper</td></tr>
+      <tr><td>Left foot switch</td><td>press / hold</td><td>Previous preset of the group / tuner</td></tr>
+      <tr><td>Right foot switch</td><td>press / hold</td><td>Next preset of the group / looper</td></tr>
+      <tr><td>Both foot switches</td><td>press together</td><td>Groups of presets</td></tr>
       <tr><td>Top knob</td><td>turn</td><td>Change the selected value</td></tr>
       <tr><td>Top knob</td><td>press</td><td>Open the list of models or IRs, or the effect</td></tr>
       <tr><td>Bottom knob</td><td>turn</td><td>Select a field (white frame)</td></tr>
@@ -36,9 +37,11 @@
       <tr><td>MASTER knob</td><td>turn</td><td>Overall volume, for all presets</td></tr>
       <tr><td>SAVE</td><td>press</td><td>Edit the preset name and save the preset</td></tr>
       <tr><td>PLAY</td><td>press</td><td>Noise gate on or off</td></tr>
+      <tr><td>PLAY</td><td>hold</td><td>FX only on or off: no amp and no cab, for every preset</td></tr>
       <tr><td>TAP</td><td>press in time</td><td>Delay time, and the tempo of the drums while they play</td></tr>
       <tr><td>RHYTHM</td><td>press</td><td>Drums, then looper, then back</td></tr>
       <tr><td>EXP</td><td>press</td><td>Large preset view on or off; from another screen: back</td></tr>
+      <tr><td>EXP</td><td>hold</td><td>Groups of presets</td></tr>
       <tr><td>SYSTEM</td><td>press</td><td>Open or close the settings</td></tr>
       <tr><td>Expression pedal</td><td>move</td><td>Foot Wah or Whammy, if the preset uses one. Otherwise volume, if switched on for this preset</td></tr>
       <tr><td>Both foot switches</td><td>hold while switching on</td><td>Update mode, for installing firmware</td></tr>
@@ -57,8 +60,28 @@
       <li><b>Six dials:</b> Gain, Gate (threshold), Bass, Mid, Treble and Level (of this preset). Grey means that the block is off.</li>
       <li><b>The five effects:</b> a coloured name is on. The small picture shows what the effect does to the sound.</li>
       <li><b>Left and right edge:</b> input and output level. Red means too loud.</li>
-      <li><b>Bottom line:</b> what the knobs do here. It also shows messages, and the MASTER knob or the expression pedal while you move them.</li>
+      <li><b>Bottom line:</b> it scrolls and tells you what the six buttons do on this screen, because the words printed on them no longer fit. Messages, the MASTER knob and the expression pedal cover it for a moment.</li>
     </ul>
+  </div>
+  <div class="card" id="groups">
+    <h2>Groups of presets</h2>
+    <div class="shots">
+      <figure><img src="img/groups.png" width="640" height="480" alt="List of groups with the number of presets in each"><figcaption>The groups</figcaption></figure>
+      <figure><img src="img/group.png" width="640" height="480" alt="The presets of one group"><figcaption>The presets of one group</figcaption></figure>
+    </div>
+    <p>A group is a folder: one per song with verse, chorus and solo, or Fuzz, Covers, Synth. There is room for 96 presets in 16 groups. The foot switches only go through the presets of the group you are in.</p>
+    <ol>
+      <li>Press <b>both foot switches</b> together, or hold <b>EXP</b>.</li>
+      <li>Choose a group with the foot switches or the bottom knob.</li>
+      <li>Press <b>both foot switches</b> again to play its first preset. That way you can change songs without using your hands.</li>
+      <li>Or press PLAY or the top knob to open the group, choose a preset in it and play it the same way. Press the bottom knob to go back.</li>
+    </ol>
+    <p><b>+ New group</b> is the last line of the groups, <b>+ Save this sound here</b> the last line of a group. <b>SAVE</b> renames a group or moves a preset to another one. In the editor you can also drag presets and groups, remove them, and add whole groups from the sound library.</p>
+    <p class="hint">After the update from an older version, your 32 presets are in the group "My presets", in the same order. Groups need UI firmware 0.31.</p>
+  </div>
+  <div class="card">
+    <h2>FX only</h2>
+    <p>Hold <b>PLAY</b>, or press <b>FX only</b> in the editor: amp and cab are off for every preset, so you can play into a real amp. The display shows FX ONLY. The same again brings them back. Your presets are not changed.</p>
   </div>
   <div class="card">
     <h2>Change a sound</h2>
@@ -127,7 +150,7 @@
       <li>Change the name if you like: the top knob selects the character, the bottom knob moves the cursor.</li>
       <li>Press <b>SAVE</b> again, or the top knob, to save. Press the bottom knob to cancel.</li>
     </ol>
-    <p><b>Changes are lost when you change the preset or switch off without saving.</b> There are 32 presets. Each one stores the model, both IRs, all knobs, the five effects, which blocks are on, and the use of the expression pedal.</p>
+    <p><b>Changes are lost when you change the preset or switch off without saving.</b> There is room for 96 presets. Each one stores the model, both IRs, all knobs, the five effects, which blocks are on, and the use of the expression pedal.</p>
   </div>
   <div class="card">
     <h2>Expression pedal</h2>

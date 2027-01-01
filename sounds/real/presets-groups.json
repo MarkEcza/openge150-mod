@@ -1,0 +1,3364 @@
+{
+ "format": "OpenGE150-presets",
+ "version": 2,
+ "presets": [
+  {
+   "name": "Fuzz Monarch",
+   "group": "Fuzz Synths",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 5,
+     "p": [
+      62,
+      24,
+      56
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      62,
+      46,
+      64
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      380,
+      30,
+      22
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      42,
+      48,
+      16
+     ]
+    }
+   }
+  },
+  {
+   "name": "Lava Bass",
+   "group": "Fuzz Synths",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 6,
+     "p": [
+      34,
+      74,
+      56
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      74,
+      40,
+      79
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      24,
+      42,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "name": "Wasp Nest",
+   "group": "Fuzz Synths",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 14,
+     "p": [
+      66,
+      82,
+      52
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      55,
+      62,
+      76
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 1,
+     "p": [
+      12,
+      50,
+      34
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 0,
+     "p": [
+      300,
+      24,
+      16
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Molten Duo",
+   "group": "Fuzz Synths",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 15,
+     "p": [
+      70,
+      39,
+      54
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      48,
+      44,
+      77
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 9,
+     "p": [
+      34,
+      30,
+      40
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      40,
+      44,
+      16
+     ]
+    }
+   }
+  },
+  {
+   "name": "Octo Beast",
+   "group": "Fuzz Synths",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 6,
+     "p": [
+      52,
+      55,
+      56
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 3,
+     "p": [
+      60,
+      48,
+      77
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      30,
+      44,
+      12
+     ]
+    }
+   }
+  },
+  {
+   "name": "Fuzz Organ",
+   "group": "Fuzz Synths",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 16,
+     "p": [
+      82,
+      20,
+      54
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      44,
+      46,
+      70
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 4,
+     "p": [
+      70,
+      70,
+      100
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      48,
+      46,
+      18
+     ]
+    }
+   }
+  },
+  {
+   "name": "Velcro Ramp",
+   "group": "Fuzz Synths",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 11,
+     "p": [
+      34,
+      30,
+      52
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      88,
+      56,
+      56
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 10,
+     "p": [
+      50,
+      62,
+      70
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 0,
+     "p": [
+      450,
+      26,
+      18
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Fuzz Aurora",
+   "group": "Fuzz Synths",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 13,
+     "p": [
+      66,
+      42,
+      66
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      36,
+      42,
+      61
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 2,
+     "p": [
+      9,
+      60,
+      46
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      560,
+      40,
+      26
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      78,
+      46,
+      34
+     ]
+    }
+   }
+  },
+  {
+   "name": "Chrome Razor",
+   "group": "Distorted Synth",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 5,
+     "p": [
+      78,
+      18,
+      56
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      46,
+      58,
+      58
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      420,
+      32,
+      24
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      44,
+      52,
+      18
+     ]
+    }
+   }
+  },
+  {
+   "name": "Diesel Sub",
+   "group": "Distorted Synth",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 6,
+     "p": [
+      44,
+      62,
+      56
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      58,
+      46,
+      83
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 0,
+     "p": [
+      16,
+      24,
+      24
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Hammer Sync",
+   "group": "Distorted Synth",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 14,
+     "p": [
+      48,
+      68,
+      52
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 4,
+     "p": [
+      40,
+      50,
+      64
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 5,
+     "p": [
+      40,
+      52,
+      26
+     ]
+    }
+   }
+  },
+  {
+   "name": "Angry Vowels",
+   "group": "Distorted Synth",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 17,
+     "p": [
+      20,
+      64,
+      54
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      52,
+      52,
+      61
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      340,
+      26,
+      18
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Twin Turbines",
+   "group": "Distorted Synth",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 15,
+     "p": [
+      50,
+      83,
+      54
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      40,
+      54,
+      68
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 9,
+     "p": [
+      40,
+      26,
+      44
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 1,
+     "p": [
+      400,
+      30,
+      22
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      46,
+      48,
+      18
+     ]
+    }
+   }
+  },
+  {
+   "name": "Grinder Steps",
+   "group": "Distorted Synth",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 6,
+     "p": [
+      64,
+      66,
+      56
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 4,
+     "p": [
+      46,
+      46,
+      70
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 10,
+     "p": [
+      80,
+      66,
+      88
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      24,
+      46,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "name": "Overheated Pad",
+   "group": "Distorted Synth",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    94
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 13,
+     "p": [
+      74,
+      30,
+      64
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 0,
+     "p": [
+      70,
+      52,
+      52
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 0,
+     "p": [
+      20,
+      44,
+      40
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      70,
+      46,
+      30
+     ]
+    }
+   }
+  },
+  {
+   "name": "Broken Modem",
+   "group": "Distorted Synth",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 11,
+     "p": [
+      70,
+      72,
+      54
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      64,
+      48,
+      61
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 5,
+     "p": [
+      34,
+      36,
+      38
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 0,
+     "p": [
+      225,
+      34,
+      22
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Night Drive",
+   "group": "Arpeggios",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      30,
+      80,
+      73
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 0,
+     "p": [
+      24,
+      40,
+      38
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 2,
+     "p": [
+      450,
+      40,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      46,
+      54,
+      22
+     ]
+    }
+   }
+  },
+  {
+   "name": "Morning Steps",
+   "group": "Arpeggios",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    87
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 8,
+     "p": [
+      20,
+      50,
+      56
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      450,
+      36,
+      28
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      64,
+      52,
+      30
+     ]
+    }
+   }
+  },
+  {
+   "name": "Crystal Cave",
+   "group": "Arpeggios",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    96
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 8,
+     "p": [
+      90,
+      80,
+      56
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 9,
+     "p": [
+      36,
+      24,
+      44
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 2,
+     "p": [
+      600,
+      46,
+      34
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 3,
+     "p": [
+      70,
+      46,
+      38
+     ]
+    }
+   }
+  },
+  {
+   "name": "Level Select",
+   "group": "Arpeggios",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      100,
+      80,
+      58
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 7,
+     "p": [
+      40,
+      14,
+      100
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 0,
+     "p": [
+      225,
+      28,
+      20
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Slow Orbit",
+   "group": "Arpeggios",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    97
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      50,
+      30,
+      62
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 8,
+     "p": [
+      14,
+      80,
+      100
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      700,
+      46,
+      32
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 4,
+     "p": [
+      74,
+      56,
+      38
+     ]
+    }
+   }
+  },
+  {
+   "name": "Triplet Falls",
+   "group": "Arpeggios",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    89
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 8,
+     "p": [
+      40,
+      70,
+      56
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 1,
+     "p": [
+      400,
+      38,
+      28
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      58,
+      50,
+      28
+     ]
+    }
+   }
+  },
+  {
+   "name": "Jazz Robot",
+   "group": "Arpeggios",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      60,
+      70,
+      74
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 2,
+     "p": [
+      18,
+      50,
+      42
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      400,
+      30,
+      22
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      40,
+      52,
+      18
+     ]
+    }
+   }
+  },
+  {
+   "name": "Octave Pulse",
+   "group": "Arpeggios",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    99
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      0,
+      80,
+      73
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 1,
+     "p": [
+      10,
+      50,
+      36
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 0,
+     "p": [
+      338,
+      34,
+      24
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      32,
+      52,
+      14
+     ]
+    }
+   }
+  },
+  {
+   "name": "Fuzz Runner",
+   "group": "Fuzz Arps",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      30,
+      80,
+      56
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      58,
+      48,
+      65
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 0,
+     "p": [
+      225,
+      26,
+      18
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Boss Battle",
+   "group": "Fuzz Arps",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      80,
+      90,
+      56
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      60,
+      54,
+      66
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 1,
+     "p": [
+      16,
+      56,
+      36
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 5,
+     "p": [
+      36,
+      52,
+      22
+     ]
+    }
+   }
+  },
+  {
+   "name": "Burnt Circuit",
+   "group": "Fuzz Arps",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      10,
+      80,
+      56
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 3,
+     "p": [
+      56,
+      50,
+      69
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      450,
+      32,
+      22
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      28,
+      48,
+      12
+     ]
+    }
+   }
+  },
+  {
+   "name": "Rust Staircase",
+   "group": "Fuzz Arps",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 8,
+     "p": [
+      70,
+      50,
+      54
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      46,
+      44,
+      64
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      600,
+      38,
+      26
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      50,
+      44,
+      22
+     ]
+    }
+   }
+  },
+  {
+   "name": "Chainsaw Waltz",
+   "group": "Fuzz Arps",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      40,
+      70,
+      56
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 4,
+     "p": [
+      44,
+      48,
+      65
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 2,
+     "p": [
+      400,
+      30,
+      20
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      40,
+      48,
+      14
+     ]
+    }
+   }
+  },
+  {
+   "name": "Acid Ladder",
+   "group": "Fuzz Arps",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    95
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      90,
+      80,
+      58
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      44,
+      58,
+      52
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 10,
+     "p": [
+      60,
+      72,
+      72
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      338,
+      32,
+      22
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Magma Chords",
+   "group": "Fuzz Arps",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      50,
+      50,
+      58
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      70,
+      40,
+      67
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 0,
+     "p": [
+      18,
+      40,
+      36
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      62,
+      42,
+      26
+     ]
+    }
+   }
+  },
+  {
+   "name": "Glitch Parade",
+   "group": "Fuzz Arps",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      100,
+      100,
+      56
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 1,
+     "p": [
+      36,
+      56,
+      71
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 6,
+     "p": [
+      50,
+      30,
+      86
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 2,
+     "p": [
+      300,
+      34,
+      24
+     ]
+    },
+    "reverb": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      25
+     ]
+    }
+   }
+  },
+  {
+   "name": "Plexi Moog",
+   "group": "Synth + Amp",
+   "ampOn": true,
+   "model": 4,
+   "cabOn": true,
+   "ir": 2,
+   "nsOn": true,
+   "amp": [
+    40,
+    50,
+    52,
+    50,
+    48,
+    70
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": false,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 5,
+     "p": [
+      52,
+      30,
+      54
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 1,
+     "p": [
+      380,
+      28,
+      20
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      42,
+      48,
+      16
+     ]
+    }
+   }
+  },
+  {
+   "name": "Stoner Synth",
+   "group": "Synth + Amp",
+   "ampOn": true,
+   "model": 3,
+   "cabOn": true,
+   "ir": 8,
+   "nsOn": true,
+   "amp": [
+    44,
+    52,
+    50,
+    48,
+    46,
+    72
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": false,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 6,
+     "p": [
+      40,
+      50,
+      54
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      52,
+      42,
+      46
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      28,
+      42,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "name": "Recto Sync",
+   "group": "Synth + Amp",
+   "ampOn": true,
+   "model": 6,
+   "cabOn": true,
+   "ir": 4,
+   "nsOn": true,
+   "amp": [
+    36,
+    50,
+    50,
+    50,
+    48,
+    64
+   ],
+   "gate": [
+    44,
+    20,
+    74
+   ],
+   "eqOff": false,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 14,
+     "p": [
+      50,
+      62,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 0,
+     "p": [
+      24,
+      46,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "name": "Arp In The Amp",
+   "group": "Synth + Amp",
+   "ampOn": true,
+   "model": 2,
+   "cabOn": true,
+   "ir": 1,
+   "nsOn": true,
+   "amp": [
+    44,
+    48,
+    52,
+    48,
+    48,
+    74
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": false,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      70,
+      80,
+      56
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      450,
+      32,
+      24
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      46,
+      52,
+      20
+     ]
+    }
+   }
+  },
+  {
+   "name": "Arena Arpeggio",
+   "group": "Synth + Amp",
+   "ampOn": true,
+   "model": 5,
+   "cabOn": true,
+   "ir": 3,
+   "nsOn": true,
+   "amp": [
+    36,
+    50,
+    52,
+    54,
+    50,
+    59
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": false,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 8,
+     "p": [
+      20,
+      80,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 2,
+     "p": [
+      450,
+      34,
+      22
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      52,
+      48,
+      20
+     ]
+    }
+   }
+  },
+  {
+   "name": "Harmony Fuzz",
+   "group": "Synth + Amp",
+   "ampOn": true,
+   "model": 1,
+   "cabOn": true,
+   "ir": 1,
+   "nsOn": true,
+   "amp": [
+    46,
+    50,
+    54,
+    50,
+    48,
+    85
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": false,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 12,
+     "p": [
+      50,
+      39,
+      48
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      46,
+      46,
+      48
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      400,
+      28,
+      20
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      44,
+      46,
+      18
+     ]
+    }
+   }
+  },
+  {
+   "name": "Organ Stack",
+   "group": "Synth + Amp",
+   "ampOn": true,
+   "model": 4,
+   "cabOn": true,
+   "ir": 3,
+   "nsOn": true,
+   "amp": [
+    40,
+    50,
+    52,
+    48,
+    46,
+    67
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": false,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 16,
+     "p": [
+      74,
+      30,
+      58
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 4,
+     "p": [
+      68,
+      68,
+      100
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      44,
+      46,
+      18
+     ]
+    }
+   }
+  },
+  {
+   "name": "Duo Overdrive",
+   "group": "Synth + Amp",
+   "ampOn": true,
+   "model": 0,
+   "cabOn": true,
+   "ir": 7,
+   "nsOn": true,
+   "amp": [
+    48,
+    52,
+    54,
+    40,
+    44,
+    91
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": false,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 15,
+     "p": [
+      80,
+      83,
+      52
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 0,
+     "p": [
+      52,
+      52,
+      52
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 1,
+     "p": [
+      420,
+      30,
+      22
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      48,
+      48,
+      22
+     ]
+    }
+   }
+  },
+  {
+   "name": "City Intro",
+   "group": "Song Neon City",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    92
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 8,
+     "p": [
+      30,
+      50,
+      56
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 0,
+     "p": [
+      16,
+      40,
+      36
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      600,
+      42,
+      32
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      76,
+      48,
+      38
+     ]
+    }
+   }
+  },
+  {
+   "name": "City Verse",
+   "group": "Song Neon City",
+   "ampOn": true,
+   "model": 0,
+   "cabOn": true,
+   "ir": 0,
+   "nsOn": true,
+   "amp": [
+    46,
+    54,
+    54,
+    38,
+    44,
+    96
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": false,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 0,
+     "p": [
+      48,
+      42,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 9,
+     "p": [
+      30,
+      30,
+      42
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 2,
+     "p": [
+      450,
+      34,
+      24
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      50,
+      52,
+      24
+     ]
+    }
+   }
+  },
+  {
+   "name": "City Chorus",
+   "group": "Song Neon City",
+   "ampOn": true,
+   "model": 5,
+   "cabOn": true,
+   "ir": 3,
+   "nsOn": true,
+   "amp": [
+    46,
+    50,
+    52,
+    54,
+    50,
+    70
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": false,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 9,
+     "p": [
+      40,
+      0,
+      50
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 9,
+     "p": [
+      36,
+      30,
+      40
+     ]
+    },
+    "delay": {
+     "on": false,
+     "type": 0,
+     "p": [
+      400,
+      30,
+      30
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      42,
+      48,
+      16
+     ]
+    }
+   }
+  },
+  {
+   "name": "City Bridge",
+   "group": "Song Neon City",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    84
+   ],
+   "gate": [
+    25,
+    70,
+    40
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 13,
+     "p": [
+      56,
+      60,
+      74
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": true,
+     "type": 10,
+     "p": [
+      50,
+      44,
+      56
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 5,
+     "p": [
+      600,
+      40,
+      28
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 4,
+     "p": [
+      78,
+      58,
+      40
+     ]
+    }
+   }
+  },
+  {
+   "name": "City Solo",
+   "group": "Song Neon City",
+   "ampOn": true,
+   "model": 4,
+   "cabOn": true,
+   "ir": 2,
+   "nsOn": true,
+   "amp": [
+    48,
+    50,
+    55,
+    52,
+    50,
+    66
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": false,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 12,
+     "p": [
+      50,
+      39,
+      48
+     ]
+    },
+    "drive": {
+     "on": false,
+     "type": 0,
+     "p": [
+      40,
+      50,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      450,
+      34,
+      26
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 2,
+     "p": [
+      52,
+      50,
+      24
+     ]
+    }
+   }
+  },
+  {
+   "name": "City Outro",
+   "group": "Song Neon City",
+   "ampOn": false,
+   "model": 0,
+   "cabOn": true,
+   "ir": 11,
+   "nsOn": true,
+   "amp": [
+    50,
+    50,
+    50,
+    50,
+    50,
+    100
+   ],
+   "gate": [
+    36,
+    34,
+    60
+   ],
+   "eqOff": true,
+   "pedalIn": false,
+   "pedalOn": false,
+   "cabR": 0,
+   "fx": {
+    "fx": {
+     "on": true,
+     "type": 7,
+     "p": [
+      70,
+      80,
+      58
+     ]
+    },
+    "drive": {
+     "on": true,
+     "type": 2,
+     "p": [
+      40,
+      44,
+      50
+     ]
+    },
+    "mod": {
+     "on": false,
+     "type": 0,
+     "p": [
+      30,
+      50,
+      50
+     ]
+    },
+    "delay": {
+     "on": true,
+     "type": 4,
+     "p": [
+      600,
+      50,
+      34
+     ]
+    },
+    "reverb": {
+     "on": true,
+     "type": 1,
+     "p": [
+      82,
+      44,
+      38
+     ]
+    }
+   }
+  }
+ ]
+}

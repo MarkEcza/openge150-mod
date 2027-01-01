@@ -11,7 +11,7 @@
 #pragma once
 
 /* ---- state ---- */
-enum { SCR_MAIN, SCR_FX, SCR_DRUM, SCR_LOOP, SCR_LEARN };
+enum { SCR_MAIN, SCR_FX, SCR_DRUM, SCR_LOOP, SCR_LEARN, SCR_GRP };
 /* Nothing is drawn in the outermost PAD pixels of the display: its frame hides part of them. tests/ui_checks.c checks it on every picture. */
 #define PAD 2
 #include "pic.h"
@@ -20,7 +20,7 @@ static uint32_t scr;                               /* effects, drums and looper 
 static uint32_t dbg;                               /* 1 debug view, 2 tuner */
 static uint32_t stm, stm_sel;                      /* settings menu, selected line */
 static uint32_t brw, brw_kind, brw_cur, brw_top;   /* list: 0 models, 1 IRs left, 2 IRs right */
-static uint32_t ned, ned_pos;                      /* name editor */
+static uint32_t ned, ned_pos, ned_kind;                      /* name editor */
 static char ned_buf[16];
 #define MODAL() (dbg || stm || brw || ned || scr)
 #define NOT_DBG() do { if (MODAL() || BIG_ON()) return; } while (0)
@@ -41,6 +41,18 @@ static uint16_t msg_col;
 static void draw_all(void);
 static void draw_status(void);
 static void scr_draw(void);
+static uint32_t scr_shows(uint32_t w);
+static void scr_open(uint32_t s);
+static void scr_close(void);
+enum { NED_PRESET, NED_GROUP, NED_NEW };            /* name editor: this preset, a group, this sound as a new preset of group gr_g */
+static void ned_open(uint32_t kind);
+static void gr_draw(void);
+static void gr_open(uint32_t lv);
+static const char *gr_hint(void);
+static char *grp_where(char *o);
+static void grp_text(uint32_t g, char *o);
+static uint32_t grp_key(void);
+static void fx_only_set(uint32_t on);
 static void ln_draw(void);
 static void ln_leave(void);
 static const char *ln_hint(void);
@@ -123,9 +135,11 @@ static uint32_t fx_min(uint32_t e, uint32_t j) { return (e == 3 && j == 0) ? 20u
 #define MSG_DSP "Needs DSP firmware v0.5 or newer"
 #define MSG_DSP15 "Needs DSP firmware v0.15 or newer"
 static uint32_t ovl_until, ovl_ped;
-static void bottom(const char *s, uint16_t fg, uint16_t bg) { box(FSMALL, PAD, 220, 320 - 2 * PAD, 20 - PAD, MID, s, fg, bg); }
+static uint32_t tick_run;                                           /* the scrolling line is on the display */
+static void bottom(const char *s, uint16_t fg, uint16_t bg) { tick_run = 0; box(FSMALL, PAD, 220, 320 - 2 * PAD, 20 - PAD, MID, s, fg, bg); }
 static void draw_ovl(void) {                                        /* MASTER knob or pedal just moved */
     char b[24], *o = b;
+    tick_run = 0;
     const uint32_t pc = ovl_ped ? ped_val * 100u / 4095u : master_val;
     o = ap(o, !ovl_ped ? "MASTER " : ped_fx() == 1u ? "WAH " : ped_fx() ? "WHAMMY " : ped_tgt ? "PEDAL IN " : "PEDAL OUT ");
     o = apl(o, pc); *o++ = '%'; *o = 0;
@@ -138,12 +152,72 @@ static const char *hint(void) {
     if (scr == SCR_DRUM) return "PRESS LOW: back      RHYTHM: looper";
     if (scr == SCR_LOOP) return "PRESS LOW: back or hold LEFT, tap RIGHT";
     if (scr == SCR_LEARN) return ln_hint();
-    if (BIG_ON() || REST()) return "HOLD LEFT: tuner    HOLD RIGHT: looper";
+    if (scr == SCR_GRP) return gr_hint();
     if (sel_par >= F_FX) return "PRESS TOP: edit      PRESS LOW: on/off";
     if (sel_par == 8) return "PRESS TOP: list       PRESS LOW: L = R";
+    if (fx_only() && sel_par < 2) return "FX only is on. HOLD PLAY: amp back";
     if (sel_par < 2) return "PRESS TOP: list      PRESS LOW: on/off";
     if (sel_par == 7) return "RHYTHM: drums   HOLD RIGHT FOOT: looper";
     return "TOP: value   LOW: next, press: on/off";
+}
+/* ---- scrolling line: the names printed on the six buttons belong to the original firmware, this says what they do here ----
+ * It stands still for TICK_HOLD with the hint for the knobs, then runs to the left, round and round. Names of buttons are white. */
+#define TICK_MS 40u
+#define TICK_PX 2u
+#define TICK_HOLD 1800u
+static uint8_t tick_txt[300];                                       /* bit 7 = white */
+static uint32_t tick_n, tick_off, tick_ms, tick_wait;
+static const char *btn_text(void) {
+    if (scr == SCR_FX) return "SAVE: store   RHYTHM: drums   TAP: delay time   PLAY: gate   EXP: main view   SYSTEM: settings";
+    if (scr == SCR_DRUM) return "SAVE: store   RHYTHM: looper   TAP: tempo   PLAY: start, stop   EXP: main view   SYSTEM: settings";
+    if (scr == SCR_LOOP) return "SAVE: store level   RHYTHM: main view   TAP: undo, redo   PLAY: record, play   EXP: main view   SYSTEM: settings";
+    if (scr == SCR_LEARN) return "RHYTHM: drums   TAP: tempo   PLAY: listen   EXP: main view   SYSTEM: settings";
+    if (scr == SCR_GRP) return "SAVE: rename or move   RHYTHM: drums   PLAY: open or play   EXP: main view   SYSTEM: settings";
+    return "SAVE: name and store   RHYTHM: drums, looper   TAP: tempo   PLAY: gate   HOLD PLAY: FX only   EXP: big view   HOLD EXP: groups   SYSTEM: settings   "
+        "LEFT FOOT: preset down   HOLD: tuner   RIGHT FOOT: preset up   HOLD: looper   BOTH FEET: groups";
+}
+static void tick_draw(void) {
+    const uint16_t pal[2] = {GREY, WHITE};
+    set_window(PAD, 220, 320 - 2 * PAD, 18);
+    for (uint32_t y = 0; y < 18; y++) {
+        uint32_t i = tick_off / 8u, bit = tick_off % 8u;
+        uint32_t c = tick_txt[i], g = y && y < 17 ? font8x16[(c & 127u) - 32u][y - 1] : 0;
+        for (uint32_t x = PAD; x < 320 - PAD; x++) {
+            const uint16_t v = (g << bit) & 0x80u ? pal[c >> 7] : BLACK;
+            data((uint8_t)(v >> 8)); data((uint8_t)v);
+            if (++bit == 8) { bit = 0; if (++i >= tick_n) i = 0; c = tick_txt[i]; g = y && y < 17 ? font8x16[(c & 127u) - 32u][y - 1] : 0; }
+        }
+    }
+}
+static void tick_set(const char *h) {                               /* h: hint for this screen or "" */
+    static const char *last_h, *last_b;
+    const char *b = btn_text();
+    if (h != last_h || b != last_b) {
+        uint32_t n = 0, from = 0;
+        last_h = h; last_b = b;
+        for (uint32_t part = 0; part < 2; part++) {
+            const char *t = part ? b : h;
+            if (!*t) continue;
+            for (; *t && n < sizeof tick_txt - 6u; t++) {
+                if (*t != ' ' && n && tick_txt[n - 1] == ' ' && (n < 2 || tick_txt[n - 2] == ' ')) from = n;
+                if (*t == ':') for (uint32_t k = from; k < n; k++) tick_txt[k] |= 0x80u;      /* everything before a colon is the name of a button */
+                tick_txt[n++] = (uint8_t)*t;
+            }
+            while (n < 40u && part) tick_txt[n++] = ' ';
+            for (uint32_t k = 0; k < 5; k++) tick_txt[n++] = ' ';
+            from = n;
+        }
+        tick_n = n; tick_off = 0; tick_ms = g_ms; tick_wait = TICK_HOLD;
+    }
+    tick_draw(); tick_run = 1;
+}
+static void tick_service(void) {
+    if (!tick_run || dbg || stm || brw || ned) return;
+    if ((uint32_t)(g_ms - tick_ms) < (tick_wait ? tick_wait : TICK_MS)) return;
+    tick_ms = g_ms; tick_wait = 0;
+    tick_off = (tick_off + TICK_PX) % (tick_n * 8u);
+    if (!tick_off) tick_wait = TICK_HOLD;
+    tick_draw();
 }
 static void draw_status(void) {
     if (dbg || stm || brw || ned) return;
@@ -155,8 +229,9 @@ static void draw_status(void) {
             bottom(b, WHITE, C_PANEL); return;
         }
         if (!(m_fl & 4u)) { bottom((m_fl & 8u) ? "Model damaged: guitar passes unchanged" : "No model: guitar passes unchanged", BLACK, RED); return; }
+        if (BIG_ON() || REST()) { tick_set(""); return; }
     }
-    bottom(hint(), GREY, BLACK);
+    tick_set(hint());
 }
 static void draw_vol_ovl(uint32_t pedal) {
     if (MODAL()) return;
@@ -184,16 +259,20 @@ static void draw_chips(uint32_t x, uint32_t y, uint32_t dx, uint32_t dy) {
 static void draw_chain(uint32_t y) {
     static const char *const l[NB] = {"FX", "DRV", "AMP", "CAB", "GATE", "EQ", "MOD", "DLY", "REV"};
     static const uint16_t c[NB] = {C_FX, C_DRIVE, C_AMP, C_CAB, C_GATE, C_EQ, C_MOD, C_DELAY, C_REV};
-    for (uint32_t i = 0; i < NB; i++) box(FSMALL, 4 + i * 35, y, 32, 22, MID, l[i], blk[i].on ? BLACK : GREY, blk[i].on ? c[i] : C_PANEL);
+    for (uint32_t i = 0; i < NB; i++) box(FSMALL, 4 + i * 35, y, 32, 22, MID, l[i], blk_on(i) ? BLACK : GREY, blk_on(i) ? c[i] : C_PANEL);
 }
+/* "FX only" while it is on */
+static void draw_fxonly(uint32_t x, uint32_t y) { const uint16_t bg = fx_only() ? C_FX : BLACK; box(FSMALL, x, y, 38, 14, MID, fx_only() ? "FX" : "", BLACK, bg); box(FSMALL, x, y + 14, 38, 14, MID, fx_only() ? "ONLY" : "", BLACK, bg); }
 static void draw_preset(void) {                                     /* header, or the whole big view; only what changed */
     static uint32_t last = 0xFFFFFFFFu, last_c; static char last_n[17];
     if (MODAL()) return;
     char nm[17], nb[4], *o = nb;
     const uint32_t n = name_get(nm), big = BIG_ON(), rest = REST();
     const uint32_t key = cur_preset | (preset_dirty ? 256u : 0) | (big ? 512u : 0) | (rest ? 1024u : 0);
-    uint32_t ck = (ped_mode || ped_fx()) | dr_on << 1 | lp_state << 2;
-    if (big) for (uint32_t i = 0; i < NB; i++) ck |= (uint32_t)(blk[i].on ? 1u : 0) << (8 + i);
+    uint32_t ck = (ped_mode || ped_fx()) | dr_on << 1 | lp_state << 2 | (fx_only() ? 1u << 24 : 0);
+    if (big) for (uint32_t i = 0; i < NB; i++) ck |= (uint32_t)(blk_on(i) ? 1u : 0) << (8 + i);
+    const uint32_t gk = grp_key();
+    static uint32_t last_g;
     uint32_t same = 1;
     for (uint32_t k = 0; k <= n; k++) if (last_n[k] != nm[k]) same = 0;
     o = apl(o, cur_preset + 1); *o = 0;
@@ -204,26 +283,33 @@ static void draw_preset(void) {                                     /* header, o
             box(&FXXL, 46, 6, 228, 98, MID, nb, fg, bg);
         }
         if (big_force || !same) box(FAUTO, 0, 110, 320, 46, MID, n ? nm : "No name", n ? WHITE : GREY, BLACK);
-        if (big_force || ck != last_c) { draw_chain(162); draw_chips(98, 194, 44, 0); }
+        if (big_force || ck != last_c) { draw_chain(162); draw_chips(188, 194, 45, 0); draw_fxonly(5, 6); }
+        if (big_force || gk != last_g) { char g[28], *p = g; grp_text(preset_grp[cur_preset], g); while (*p) p++; *p++ = ' '; (void)grp_where(p); box(FSMALL, 4, 192, 180, 17, LEFT, g, C_GRP, BLACK); }
         if (big_force) draw_status();
     } else if (rest) {
-        if (big_force || key != last) box(&FXXL, 46, 2, 228, 96, MID, nb, fg, bg);
+        if (big_force || key != last) box(&FXXL, 6, 2, 154, 96, MID, nb, fg, bg);
+        if (big_force || gk != last_g) {
+            char g[24], *p = g; grp_text(preset_grp[cur_preset], g);
+            box(FSMALL, 162, 2, 152, 18, MID, "GROUP", C_GRP, C_PANEL);
+            box(FAUTO, 162, 20, 152, 28, MID, g, WHITE, C_PANEL);
+            p = grp_where(p); box(&FM, 162, 48, 84, 30, MID, g, GREY, C_PANEL);
+        }
         if (big_force || !same) box(FAUTO, 6, 99, 308, 43, MID, n ? nm : "No name", n ? WHITE : GREY, BLACK);
-        if (big_force || ck != last_c) draw_chips(278, 2, 0, 14);
+        if (big_force || ck != last_c) { draw_chips(162, 84, 58, 0); box(FSMALL, 246, 48, 68, 30, MID, fx_only() ? "FX ONLY" : "", BLACK, fx_only() ? C_FX : C_PANEL); }
     } else {
         if (big_force || key != last) box(&FXL, 6, 2, 56, 41, MID, nb, fg, bg);
         if (big_force || !same) box(FAUTO, 68, 2, 208, 41, LEFT, n ? nm : "No name", n ? WHITE : GREY, BLACK);
         if (big_force || ck != last_c) draw_chips(278, 2, 0, 14);
     }
     for (uint32_t k = 0; k <= n; k++) last_n[k] = nm[k];
-    last = key; last_c = ck; big_force = 0;
+    last = key; last_c = ck; last_g = gk; big_force = 0;
 }
 
 static uint16_t field_col(uint32_t f) {
     return f == 0 || f == 2 ? C_AMP : f == 1 || f == 8 ? C_CAB : f == 3 ? C_GATE : f < 7 ? C_EQ : f == 7 ? GREEN : fx_col[f - F_FX];
 }
 static uint32_t field_blk(uint32_t f) { return f == 0 || f == 2 ? B_AMP : f == 1 || f == 8 ? B_CAB : f == 3 ? B_NS : f < 7 ? B_EQ : fx_blk[f - F_FX]; }
-static uint32_t field_on(uint32_t f) { return f == 7 ? 1u : blk[field_blk(f)].on; }
+static uint32_t field_on(uint32_t f) { return f == 7 ? 1u : f == 2 ? blk_on(B_AMP) : blk_on(field_blk(f)); }
 static char *knob_str(uint32_t k, char *o) {                        /* k = 0..5 */
     const uint32_t par = knob_par[k], v = *par_ptr(par);
     const int db = par == 6 ? -80 + (int)(v * 60u / 100u) : -36 + (int)(v * 36u / 100u);
@@ -525,6 +611,7 @@ static void scr_draw(void) {                                        /* the open 
     if (scr == SCR_FX) { fx_draw(); box(FSMALL, 2, 200, 316, 18, MID, "TOP: change  LOW: next  TAP: delay time", GREY, BLACK); }
     else if (scr == SCR_DRUM) { drum_draw(); box(FSMALL, 2, 204, 316, 16, MID, "FEET: LEFT tap tempo   RIGHT start/stop", GREY, BLACK); }
     else if (scr == SCR_LEARN) ln_draw();
+    else if (scr == SCR_GRP) { gr_draw(); return; }
     else { loop_draw(); box(FSMALL, 2, 199, 316, 18, MID, "TOP: level  TAP: undo  PLAY: as RIGHT", GREY, BLACK); }
     draw_status();
 }
@@ -589,6 +676,8 @@ static void brw_step(int steps) {
     brw_draw();
 }
 
+#include "groups.h"
+
 /* ---- name editor (SAVE) ---- */
 static const char ned_cs[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.+#/()&!";
 #define NED_N ((int32_t)sizeof ned_cs - 1)
@@ -613,28 +702,43 @@ static void ned_preview(void) {
 }
 static void ned_draw(void) {
     fill_rect(0, 0, 320, 240, BLACK);
-    title("SAVE PRESET", AMBER);
-    char b[12], *o = b; o = ap(o, "PRESET "); o = apl(o, cur_preset + 1); *o = 0;
+    title(ned_kind == NED_GROUP ? "GROUP NAME" : ned_kind == NED_NEW ? "NEW PRESET" : "SAVE PRESET", AMBER);
+    char b[12], *o = b; if (ned_kind != NED_GROUP) { o = ap(o, "PRESET "); o = apl(o, (ned_kind == NED_NEW ? grp_find(NO_GRP, 0) : cur_preset) + 1); } *o = 0;
     title_right(b, WHITE, C_PANEL);
     ned_preview();
     for (uint32_t i = 0; i < 16; i++) ned_char(i);
     ned_strip();
     box(FSMALL, 0, 180, 320, 18, MID, "TOP: character     LOW: position", GREY, BLACK);
-    box(FSMALL, 0, 200, 320, 18, MID, "PRESS TOP or SAVE: store name and sound", GREEN, BLACK);
+    box(FSMALL, 0, 200, 320, 18, MID, ned_kind == NED_GROUP ? "PRESS TOP or SAVE: store the name" : "PRESS TOP or SAVE: store name and sound", GREEN, BLACK);
     bottom("PRESS LOW: back without saving", GREY, BLACK);
 }
-static void ned_open(void) {
-    for (uint32_t i = 0; i < 16; i++) { const char c = presets[cur_preset].name[i]; ned_buf[i] = (c >= 32 && c < 127) ? c : ' '; }
-    ned_pos = 0; ned = 1;
+static void ned_open(uint32_t kind) {
+    const char *s = kind == NED_GROUP ? grp_name[gr_g] : presets[cur_preset].name;
+    for (uint32_t i = 0; i < 16; i++) { const char c = s[i]; ned_buf[i] = (c >= 32 && c < 127) ? c : ' '; }
+    ned_pos = 0; ned = 1; ned_kind = kind;
     ned_draw();
 }
 static void ned_close(uint32_t save) {
+    if (save && ned_kind == NED_GROUP) {
+        uint32_t blank = 1;
+        for (uint32_t i = 0; i < 16; i++) if (ned_buf[i] != ' ') blank = 0;
+        if (blank) { bottom("A group needs a name", BLACK, AMBER); return; }
+        grp_set_name(gr_g, ned_buf);
+        ned = 0; gr_at(GR_LIST, gr_line(gr_g));
+        const int r = presets_commit();
+        ui_back(); show_msg(r ? "Save failed" : "Group saved", r ? RED : GREEN);
+        return;
+    }
     ned = 0;
+    if (save && ned_kind == NED_NEW) {                              /* the sound that plays becomes a new preset of the group; the old one stays as it was */
+        const uint32_t i = grp_find(NO_GRP, 0);
+        if (i != NO_GRP) { cur_preset = i; preset_grp[i] = (uint8_t)gr_g; scr = SCR_MAIN; }
+    }
     if (save) {
         for (uint32_t i = 0; i < 16; i++) presets[cur_preset].name[i] = ned_buf[i];
     }
     ui_back();
-    if (save) preset_save_current();
+    if (save) { preset_save_current(); if (ned_kind == NED_NEW) midi_pc_out(); }
 }
 static void ned_step(int steps) {
     int32_t k = (ned_idx() + steps) % NED_N;
@@ -753,15 +857,15 @@ static void tun_service(void) {
 }
 
 /* ---- settings (SYSTEM) ---- */
-#define N_SET 17
+#define N_SET 19
 #define STM_ROWS 8u
-static const uint8_t stm_ord[N_SET] = {16, 4, 5, 6, 10, 14, 15, 13, 11, 12, 9, 0, 1, 2, 3, 7, 8};   /* order of the lines: pedal first */
+static const uint8_t stm_ord[N_SET] = {17, 18, 16, 4, 5, 6, 10, 14, 15, 13, 11, 12, 9, 0, 1, 2, 3, 7, 8};   /* order of the lines: pedal first */
 static uint32_t stm_top;
 static void stm_draw(void) {
     char b[24], *o;
     static const char *const lbl[N_SET] = {"MIDI channel", "MIDI send preset", "MIDI receive preset", "MIDI controllers", "Pedal (this preset)", "Pedal controls",
         "Recalibrate pedal", "Cab simulation", "Debug view", "Tuner", "Input level", "Drums", "Looper", "Effects",
-        "Hiss filter", "Hiss threshold", "Learn guitar"};
+        "Hiss filter", "Hiss threshold", "Learn guitar", "Groups", "FX only, no amp"};
     if (stm_sel < stm_top) stm_top = stm_sel;
     if (stm_sel >= stm_top + STM_ROWS) stm_top = stm_sel - STM_ROWS + 1u;
     title("SETTINGS", C_EQ);
@@ -780,6 +884,7 @@ static void stm_draw(void) {
         else if (i == 10) { if (in_trim) *o++ = in_trim < 0 ? '-' : '+'; o = apl(o, (uint32_t)(in_trim < 0 ? -in_trim : in_trim)); o = ap(o, " dB"); }
         else if (i == 14) { if (!dsp_new()) o = ap(o, "--"); else if (hiss_st) { o = apl(o, hiss_st); *o++ = '%'; } else o = ap(o, "Off"); }
         else if (i == 15) { if (!dsp_new()) o = ap(o, "--"); else { const int32_t t = hiss_thr; if (t) *o++ = t < 0 ? '-' : '+'; o = apl(o, (uint32_t)(t < 0 ? -t : t)); o = ap(o, " dB"); } }
+        else if (i == 18) o = ap(o, fx_only() ? "On" : "Off");
         else o = ap(o, i == 6 ? "Press" : ">");
         *o = 0;
         const uint16_t bg = cur ? C_EQ : BLACK;
@@ -830,6 +935,8 @@ static void stm_change(int steps, uint32_t press) {
         break;
     }
     case 16: if (press) { stm = 0; scr_open(SCR_LEARN); return; } break;
+    case 17: if (press) { stm = 0; gr_open(GR_LIST); return; } break;
+    case 18: if (steps || press) fx_only_set(!fx_only()); break;
     case 9: if (press) { stm = 0; tun_open(); return; } break;
     case 8: if (press) { stm = 0; dbg = 1; fill_rect(0, 0, 320, 240, BLACK); debug_draw(); return; } break;
     case 11: if (press) { stm = 0; scr_open(SCR_DRUM); return; } break;

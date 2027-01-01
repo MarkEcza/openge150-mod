@@ -34,9 +34,9 @@
     <h2>Program change</h2>
     <table class="midi">
       <tr><th>Program</th><th>Function</th><th>Receives</th><th>Sends</th></tr>
-      <tr><td>0-31</td><td>Preset 1-32</td><td>yes</td><td>when a foot switch changes the preset</td></tr>
+      <tr><td>0-95</td><td>Preset 1-96</td><td>yes</td><td>when a foot switch changes the preset</td></tr>
     </table>
-    <p class="hint">Many programs count from 1 and show these as 1-32. Programs above 31 are ignored. Changing the preset discards unsaved changes.</p>
+    <p class="hint">Many programs count from 1 and show these as 1-96. Free places are ignored. Changing the preset discards unsaved changes.</p>
   </div>
   <div class="card">
     <h2>Control change</h2>
@@ -55,6 +55,7 @@
       <tr><td>29</td><td>Select model</td><td>0 = first model, 1 = second, ...</td><td>yes</td><td>no</td></tr>
       <tr><td>30</td><td>Select cab IR (left)</td><td>0 = first IR, 1 = second, ...</td><td>yes</td><td>no</td></tr>
       <tr><td>31</td><td>Preset level</td><td>-36 to 0 dB</td><td>yes</td><td>yes</td></tr>
+      <tr><td>33</td><td>FX only, all presets: amp and cab off</td><td>0-63 off, 64-127 on</td><td>yes</td><td>no</td></tr>
     </table>
     <ul>
       <li>"Sends" means: when you turn the control on the device. Changes made in the editor or over MIDI are not sent back.</li>

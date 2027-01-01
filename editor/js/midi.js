@@ -6,9 +6,12 @@ import { FX_BLOCKS, FX_LIVE, FX_RECORD, LOOP, fxDecode, fxDefaults, fxEncode, fx
 const HDR = [0xf0, 0x7d, 0x4f, 0x47];
 export const BLK = { AMP: 2, CAB: 3, NS: 4, EQ: 5 };
 // ids of the SSET command (0x17), see docs/EDITOR_PROTOCOL.md
-export const SET = { EQ: 0, CAB_R: 1, PEDAL_TARGET: 2, MIDI_SEND: 3, MIDI_RECV: 4, MIDI_CC: 5, CAB_GLOBAL: 6, BIG_DISPLAY: 7, MIDI_CH: 8, TUNER: 9, STORE: 10, INPUT_LEVEL: 11, DRUM_ON: 12, DRUM_PATTERN: 13, DRUM_TEMPO: 14, DRUM_LEVEL: 15, HISS: 16, HISS_THR: 17 };
+export const SET = { EQ: 0, CAB_R: 1, PEDAL_TARGET: 2, MIDI_SEND: 3, MIDI_RECV: 4, MIDI_CC: 5, CAB_GLOBAL: 6, BIG_DISPLAY: 7, MIDI_CH: 8, TUNER: 9, STORE: 10, INPUT_LEVEL: 11, DRUM_ON: 12, DRUM_PATTERN: 13, DRUM_TEMPO: 14, DRUM_LEVEL: 15, FX_ONLY: 18, HISS: 16, HISS_THR: 17 };
 // limits of the drum settings, see docs/DRUMS.md (the upper limit of the pattern is the count that the device reports)
 export const DRUM = { BPM_MIN: 40, BPM_MAX: 240, LEVEL_MAX: 100 };
+
+/** Preset slots before UI firmware v0.31, and the number of groups since then */
+export const OLD_SLOTS = 32, N_GROUPS = 16;
 
 export class DeviceError extends Error {}
 /** No port of a device running OpenGE150. ports: names of the MIDI inputs that were there instead. */
@@ -21,7 +24,7 @@ const dbOf = (v) => (v * 60) / 127 - 60;
 export class Ge150 {
   constructor() { this.input = this.output = null; this.chain = Promise.resolve(); this.waiter = null; this.buf = []; this.stale = false; this.access = null; this.onDisconnect = null; this._forget(); }
   /** What the device can do is unknown until ping(), settings() and probeFx() of this connection. */
-  _forget() { this.version = null; this.drums = null; this.fxProbed = false; this.fxOk = false; this.fxAvail = 0; }
+  _forget() { this.version = null; this.drums = null; this.fxProbed = false; this.fxOk = false; this.fxAvail = 0; this.slots = OLD_SLOTS; }
 
   async connect(access) {
     if (!access && !midiSupported()) throw new DeviceError('This browser cannot talk to the pedal (no WebMIDI). Please use Chrome or Edge.');
@@ -101,7 +104,34 @@ export class Ge150 {
     };
   }
 
-  // ---- Presets (32, stored in the GD32 flash) ----
+  // ---- Groups of presets (UI firmware v0.31). Free slots belong to no group. ----
+  get canGroups() { const v = this.version; return !!v && (v.major > 0 || v.minor >= 31); }
+  _slot(i) { return Number.isInteger(i) && i >= 0 && i < this.slots; }
+  /** { names: 16 names, '' = not there, of: group of every slot, -1 = free slot }, or null if this pedal has no groups. Sets slots. */
+  async groupsGet() {
+    this.slots = OLD_SLOTS;
+    if (!this.canGroups) return null;
+    const get = async (k) => { const ask = () => this.request(0x1c, [k], 1500), r = await ask().catch(ask); if (r[4] === 0x7f) return null; if (r[4] !== 0x5c) throw new DeviceError('Unexpected response to GROUPS'); return r.subarray(5, r.length - 1); };
+    const all = await get(0x7f);
+    if (!all || all[0] <= OLD_SLOTS) return null;                    // not known to this firmware, or no memory for them
+    const of = [...all.subarray(2, 2 + all[0])].map((g) => (g < N_GROUPS ? g : -1)), names = [];
+    for (let g = 0; g < N_GROUPS; g++) { const r = await get(g); if (!r) return null; names.push(String.fromCharCode(...r.subarray(1, 17)).trimEnd()); }
+    this.slots = all[0];
+    return { names, of };
+  }
+  /** Names or renames a group; '' removes it, which the pedal refuses while presets are in it. */
+  async groupName(g, name) {
+    const nm = [...name.slice(0, 16).padEnd(16, ' ')].map((c) => (c >= ' ' && c <= '~' ? c.charCodeAt(0) : 63));
+    const r = await this.request(0x1d, [0, g, ...nm], 1500);
+    if (r[4] !== 0x5d || r[5] !== 0) throw new DeviceError('The pedal did not accept this group name');
+  }
+  /** Puts a slot into a group, -1 frees it. */
+  async groupPut(i, g) {
+    const r = await this.request(0x1d, [1, i, g < 0 ? 0x7f : g], 1500);
+    if (r[4] !== 0x5d || r[5] !== 0) throw new DeviceError(`The pedal did not put preset ${i + 1} into this group`);
+  }
+
+  // ---- Presets (stored in the GD32 flash) ----
   async presetGet(i) {
     const get = () => this.request(0x04, [i], 1500);
     const r = await get().catch(get);                                // only reads, so one retry is safe
@@ -136,7 +166,7 @@ export class Ge150 {
   /** Effect record of stored preset i, or of the live state. */
   async fxGet(i = FX_LIVE) {
     this._needFx();
-    if (i !== FX_LIVE && !(Number.isInteger(i) && i >= 0 && i < 32)) throw new DeviceError('There is no such preset');
+    if (i !== FX_LIVE && !this._slot(i)) throw new DeviceError('There is no such preset');
     const get = () => this.request(0x18, [i], 1500), r = await get().catch(get);       // only reads, so one retry is safe
     if (r[4] !== 0x58 || r.length !== 7 + FX_RECORD || !r[5]) throw new DeviceError('Unexpected response to FXGET');
     return fxDecode(r.subarray(6, 6 + FX_RECORD));
@@ -151,7 +181,7 @@ export class Ge150 {
   }
   async fxPut(i, rec) {
     this._needFx();
-    if (!(Number.isInteger(i) && i >= 0 && i < 32)) throw new DeviceError('There is no such preset');
+    if (!this._slot(i)) throw new DeviceError('There is no such preset');
     const bad = fxProblem(rec); if (bad) throw new DeviceError(bad);
     const r = await this.request(0x1a, [i, ...fxEncode(rec)], 1500);
     if (r[4] !== 0x5a || r[5] !== 0) throw new DeviceError(`The effects of preset ${i + 1} were not accepted`);
@@ -204,7 +234,7 @@ export class Ge150 {
     // Drums (docs/DRUMS.md): only in replies of 19 bytes; patterns 0 = this UI firmware has them, but the DSP firmware is too old
     this.drums = d.length >= 19 ? { on: !!d[13], pattern: d[14], bpm: (d[15] << 7) | d[16], level: d[17], patterns: d[18] } : null;
     this.lastSettings = {
-      eqOn: !!d[0], cabR: d[1], pedalIn: !!d[2], midiSendOff: !!(d[3] & 1), midiRecvOff: !!(d[3] & 2), midiCcOff: !!(d[3] & 4), cabOff: !!(d[3] & 8), bigDisplay: !!(d[3] & 16),
+      eqOn: !!d[0], cabR: d[1], pedalIn: !!d[2], midiSendOff: !!(d[3] & 1), midiRecvOff: !!(d[3] & 2), midiCcOff: !!(d[3] & 4), cabOff: !!(d[3] & 8), bigDisplay: !!(d[3] & 16), fxOnly: !!(d[3] & 32),
       midiCh: d[4], pedalMode: !!d[5], view: d[6], nCab: d[7], tuner: d[11] ? { hz: ((d[8] << 7) | d[9]) / 10, conf: d[10] } : null,
       inputLevel: d.length > 12 ? d[12] - 20 : null,      // dB, null = firmware before GD32 v0.24
       hiss: d.length >= 22 && d[19] ? { strength: d[20], threshold: d[21] - 9 } : null,      // filter against hiss: 0 (off) .. 100, -9 .. 9 dB; null = firmware before GD32 v0.30 / DSP v0.15

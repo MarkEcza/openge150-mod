@@ -23,6 +23,7 @@
 #define C_DELAY RGB(0x5CD6FFu)
 #define C_REV   RGB(0x8FA2FFu)
 #define C_DRUM  RGB(0xFFD23Fu)
+#define C_GRP   C_DELAY
 
 #define FSMALL ((const Font *)0)     /* 8x16 */
 #define FAUTO  ((const Font *)1)     /* the largest of XL, L, M, 8x16 that fits */

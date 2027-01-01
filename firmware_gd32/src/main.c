@@ -284,8 +284,10 @@ static Blk blk[NB] = {
 };
 
 static uint32_t type_known(uint32_t i);
+static uint32_t fx_only(void);
+static uint32_t blk_on(uint32_t i) { return blk[i].on && !((i == B_AMP || i == B_CAB) && fx_only()); }       /* what is heard: "FX only" silences amp and cab, blk[] keeps the preset */
 static void send_type(uint32_t i) {                                  /* an effect the DSP firmware does not have yet stays off */
-    send_frame(blk_code[i], 0x81, blk[i].on && type_known(i) ? (uint32_t)blk[i].type + 1u : 0u);
+    send_frame(blk_code[i], 0x81, blk_on(i) && type_known(i) ? (uint32_t)blk[i].type + 1u : 0u);
 }
 
 static uint32_t ped_tgt;             /* je Preset: 0 = Pedal regelt den Ausgang, 1 = den Eingang */
@@ -372,7 +374,7 @@ static void sr_send(uint8_t v) {
 static void leds_update(void) {
     uint8_t b = 0;
     for (uint32_t i = 0; i < 8; i++) {
-        if (blk[i].on) {
+        if (blk_on(i)) {
             b |= (uint8_t)(1u << (7 - i));
         }
     }
@@ -459,13 +461,19 @@ static uint32_t dsp_old(void) { return rt_ver_ok && rt_vmaj == 0 && rt_vmin < 11
 static uint32_t dsp_new(void) { return !rt_ver_ok || rt_vmaj > 0 || rt_vmin >= 15; }     /* harmony and the other effects of v0.15, hiss filter settings, listening */
 
 
-#define N_PRESETS 32
+#define N_OLD 32u                     /* slots in the two old pages, as every version since v0.10 stores them */
+#define N_PRESETS 96u                 /* slots since v0.31; the others are in the bank (PBank) */
+#define N_GROUPS 16u
+#define NO_GRP 0xFFu                  /* free slot */
 typedef struct { char name[16]; uint8_t amp_on, model, cab_on, ir, ns_on, a[6], g[3], rsv[2]; } Preset;
 typedef struct { uint32_t magic, seq, crc; uint8_t cur, midi_ch, flags; int8_t in_trim; } PStoreHdr;   /* in_trim: dB, vor v0.24 immer 0 */
 typedef struct { uint32_t magic; uint16_t min, max; uint32_t crc; } PCal;   /* hinter den Presets; fehlt in Staenden vor v0.23 */
 /* Since v0.25, behind the calibration: effects of all presets, drums, looper level. Missing or damaged = defaults; the presets do not depend on it.
  * One effect block = on << 31 | type << 24 | p0 << 14 | p1 << 7 | p2 */
-typedef struct { uint32_t magic; uint8_t ver, pattern, bpm, level, loop_level, rsv[3]; uint32_t fx[32][5]; uint32_t crc; } PExt;
+typedef struct { uint32_t magic; uint8_t ver, pattern, bpm, level, loop_level, rsv[3]; uint32_t fx[N_OLD][5]; uint32_t crc; } PExt;
+/* Since v0.31, in pages of its own (two copies of two pages): group names, the group of every slot, and the slots from N_OLD on.
+ * magic is written first and crc last, so a copy that was cut off is recognised as ours and as incomplete. */
+typedef struct { uint32_t magic, seq; uint8_t ver, n_old, n_presets, n_groups; uint32_t rsv; char name[N_GROUPS][16]; uint8_t grp[N_PRESETS]; Preset p[N_PRESETS - N_OLD]; uint32_t fx[N_PRESETS - N_OLD][5]; uint32_t crc; } PBank;
 typedef struct { uint8_t on, type, p1, p2; uint16_t p0; } Fx;
 _Static_assert(sizeof(PExt) == 656, "extra block is 656 bytes");
 _Static_assert(sizeof(Preset) == 32, "Preset is 32 bytes");
@@ -473,15 +481,21 @@ _Static_assert(sizeof(PStoreHdr) == 16, "Header is 16 bytes");
 
 static Preset presets[N_PRESETS];
 static Fx preset_fx[N_PRESETS][N_FX];          /* belongs to presets[] */
+static char grp_name[N_GROUPS][16];            /* all blank = this group does not exist */
+static uint8_t preset_grp[N_PRESETS];          /* group of each slot, NO_GRP = free slot */
+static uint32_t n_slots = N_OLD;               /* N_PRESETS if the bank can be used */
 static uint32_t cur_preset, preset_dirty, midi_ch;
 #define FW_VMAJOR 0u                  /* GD32-Firmware-Version: einzige Stelle (Splash, Menue, Ping, SysEx) */
-#define FW_VMINOR 30u
+#define FW_VMINOR 31u
 #define SF_NO_SEND 1u                 /* set_flags: Bit gesetzt = Funktion AUS (Standard 0 = alles an) */
 #define SF_NO_RECV 2u
 #define SF_NO_CC   4u
 #define SF_NO_CAB  8u                 /* Cab-Simulation global aus (gilt fuer alle Presets) */
 #define SF_BIG     16u                /* grosser Anzeigemodus: nur Presetnummer + Name */
+#define SF_FXONLY  32u                /* amp and cab off for every preset, without changing the presets */
+#define SF_ALL     63u
 static uint32_t set_flags, set_changed;
+static uint32_t fx_only(void) { return set_flags & SF_FXONLY; }
 static uint32_t edit_until;                                         /* != 0: Edit-Ansicht kurzzeitig statt Grossanzeige (bis g_ms == edit_until) */
 #define BIG_ON() ((set_flags & SF_BIG) && !edit_until)
 #define REST() (!(set_flags & SF_BIG) && !edit_until)               /* main view untouched for EDIT_MS: number and name large, no amp and cab names */
@@ -579,7 +593,12 @@ static uint32_t rt_transact(const uint8_t *req, uint32_t n, uint8_t *rep, uint32
 #define PEXT_MAGIC 0x54584550u   /* 'PEXT' */
 #define PED_SPAN 400u            /* kleinster gueltiger Regelweg (ADC-Schritte) */
 #define PAGE_SZ 2048u
-_Static_assert(sizeof(PStoreHdr) + N_PRESETS * sizeof(Preset) + sizeof(PCal) + sizeof(PExt) <= PAGE_SZ, "store fits one page");
+#define OLD_SZ (N_OLD * sizeof(Preset))
+#define PBANK_MAGIC 0x4250474Fu  /* 'OGPB' */
+#define PBANK_BASE 0x0807C000u   /* right behind the staging area of the self-update, 4 pages; only on chips with 512 KB */
+#define PBANK_SZ (2u * PAGE_SZ)
+_Static_assert(sizeof(PBank) == 3700 && sizeof(PBank) <= PBANK_SZ, "bank fits two pages");
+_Static_assert(sizeof(PStoreHdr) + N_OLD * sizeof(Preset) + sizeof(PCal) + sizeof(PExt) <= PAGE_SZ, "store fits one page");
 
 static uint32_t crc32_buf(const uint8_t *p, uint32_t n) {
     uint32_t c = 0xFFFFFFFFu;
@@ -651,17 +670,17 @@ static void fx_unpack(uint32_t e, uint32_t v, Fx *f) {
 static const PStoreHdr *pstore_page(uint32_t k) { return (const PStoreHdr *)(store_base + k * PAGE_SZ); }
 static int pstore_valid(uint32_t k) {
     const PStoreHdr *h = pstore_page(k);
-    return h->magic == PSTORE_MAGIC && h->crc == crc32_buf((const uint8_t *)(h + 1), sizeof presets);
+    return h->magic == PSTORE_MAGIC && h->crc == crc32_buf((const uint8_t *)(h + 1), OLD_SZ);
 }
 
-static const PCal *pcal_page(uint32_t k) { return (const PCal *)(store_base + k * PAGE_SZ + sizeof(PStoreHdr) + sizeof presets); }
+static const PCal *pcal_page(uint32_t k) { return (const PCal *)(store_base + k * PAGE_SZ + sizeof(PStoreHdr) + OLD_SZ); }
 static int pcal_ok(const PCal *c) { return c->magic == PCAL_MAGIC && c->crc == crc32_buf((const uint8_t *)c, 8) && c->max <= 4095u && c->max >= c->min + PED_SPAN; }
 
 static const PExt *pext_page(uint32_t k) { return (const PExt *)(pcal_page(k) + 1); }
 static int pext_ok(const PExt *x) { return x->magic == PEXT_MAGIC && x->ver == 1 && x->crc == crc32_buf((const uint8_t *)x, sizeof *x - 4u); }
 static void pext_load(const PExt *x) {                               /* x = 0: defaults */
     for (uint32_t i = 0; i < N_PRESETS; i++) {
-        for (uint32_t e = 0; e < N_FX; e++) { if (x) fx_unpack(e, x->fx[i][e], &preset_fx[i][e]); else fx_defaults(e, &preset_fx[i][e]); }
+        for (uint32_t e = 0; e < N_FX; e++) { if (x && i < N_OLD) fx_unpack(e, x->fx[i][e], &preset_fx[i][e]); else fx_defaults(e, &preset_fx[i][e]); }
     }
     dr_pat = x && x->pattern < N_PATTERNS ? x->pattern : 1u;
     dr_bpm = x && x->bpm >= BPM_MIN && x->bpm <= BPM_MAX ? x->bpm : 100u;
@@ -670,6 +689,73 @@ static void pext_load(const PExt *x) {                               /* x = 0: d
     hiss_st = x && x->rsv[0] && x->rsv[0] <= 101 ? x->rsv[0] - 1u : 50u;            /* 0 in pages written before v0.30 */
     hiss_thr = x && x->rsv[1] && x->rsv[1] <= 2 * HISS_THR + 1 ? (int32_t)x->rsv[1] - 1 - HISS_THR : 0;
     dr_on = 0;
+}
+
+/* ---- groups and the bank ---- */
+static uint32_t grp_used(uint32_t g) { if (g >= N_GROUPS) return 0; for (uint32_t k = 0; k < 16; k++) if (grp_name[g][k] != ' ') return 1; return 0; }
+static void grp_set_name(uint32_t g, const char *s) {               /* s: 16 characters, or shorter with a 0 at the end */
+    uint32_t end = 0;
+    for (uint32_t k = 0; k < 16; k++) { if (!end && !s[k]) end = 1; grp_name[g][k] = end || s[k] < 32 || s[k] > 126 ? ' ' : s[k]; }
+}
+static uint32_t grp_step(uint32_t i, int32_t d) {                   /* next used slot in the same group, round and round; from a free slot: the next used one */
+    const uint32_t g = preset_grp[i];
+    uint32_t k = i;
+    for (uint32_t n = 0; n < n_slots; n++) {
+        k = d > 0 ? (k + 1u) % n_slots : (k ? k : n_slots) - 1u;
+        if (preset_grp[k] != NO_GRP && (g == NO_GRP || preset_grp[k] == g)) return k;
+    }
+    return i;
+}
+static uint32_t grp_find(uint32_t g, uint32_t nth) { for (uint32_t i = 0; i < n_slots; i++) if (preset_grp[i] == g && !nth--) return i; return NO_GRP; }   /* NO_GRP: none. g = NO_GRP finds free slots */
+static uint32_t grp_count(uint32_t g, uint32_t upto) { uint32_t n = 0; for (uint32_t i = 0; i < upto; i++) n += preset_grp[i] == g; return n; }
+static const PBank *pbank_at(uint32_t k) { return (const PBank *)(PBANK_BASE + k * PBANK_SZ); }
+static uint32_t bank_seq;
+static int pbank_valid(uint32_t k) {
+    const PBank *b = pbank_at(k);
+    return b->magic == PBANK_MAGIC && b->ver == 1 && b->n_old == N_OLD && b->n_presets == N_PRESETS && b->n_groups == N_GROUPS && b->crc == crc32_buf((const uint8_t *)b, sizeof *b - 4u);
+}
+static uint32_t pbank_free(uint32_t k) {                            /* ours or blank. Anything else there is not ours: hands off */
+    if (pbank_at(k)->magic == PBANK_MAGIC) return 1;
+    for (uint32_t a = 0; a < PBANK_SZ; a += 4) if (*(const volatile uint32_t *)(PBANK_BASE + k * PBANK_SZ + a) != 0xFFFFFFFFu) return 0;
+    return 1;
+}
+static void bank_init(void) {
+    n_slots = store_base == PBANK_BASE + 2u * PBANK_SZ + 2u * PAGE_SZ && pbank_free(0) && pbank_free(1) ? N_PRESETS : N_OLD;
+    for (uint32_t i = 0; i < N_PRESETS; i++) preset_grp[i] = i < N_OLD ? 0 : NO_GRP;
+    for (uint32_t g = 0; g < N_GROUPS; g++) grp_set_name(g, g ? "" : "My presets");
+    for (uint32_t i = N_OLD; i < N_PRESETS; i++) preset_defaults(i, &presets[i]);
+    bank_seq = 0;
+    if (n_slots == N_OLD) return;
+    int best = -1;
+    for (uint32_t k = 0; k < 2; k++) if (pbank_valid(k) && (best < 0 || pbank_at(k)->seq > pbank_at((uint32_t)best)->seq)) best = (int)k;
+    if (best < 0) return;
+    const PBank *b = pbank_at((uint32_t)best);
+    bank_seq = b->seq;
+    for (uint32_t g = 0; g < N_GROUPS; g++) grp_set_name(g, b->name[g]);
+    if (!grp_used(0) && grp_find(0, 0) != NO_GRP) grp_set_name(0, "My presets");
+    for (uint32_t i = 0; i < N_PRESETS; i++) preset_grp[i] = b->grp[i] < N_GROUPS && grp_used(b->grp[i]) ? b->grp[i] : NO_GRP;
+    for (uint32_t i = N_OLD; i < N_PRESETS; i++) {
+        presets[i] = b->p[i - N_OLD];
+        for (uint32_t e = 0; e < N_FX; e++) fx_unpack(e, b->fx[i - N_OLD][e], &preset_fx[i][e]);
+    }
+}
+static int bank_write(void) {                                       /* only if something in it changed. 0 = ok */
+    static PBank b;
+    if (n_slots == N_OLD) return 0;
+    const uint32_t old = bank_seq & 1u, k = old ^ 1u;
+    b.magic = PBANK_MAGIC; b.seq = bank_seq; b.ver = 1; b.n_old = N_OLD; b.n_presets = N_PRESETS; b.n_groups = N_GROUPS; b.rsv = 0;
+    for (uint32_t g = 0; g < N_GROUPS; g++) for (uint32_t c = 0; c < 16; c++) b.name[g][c] = grp_name[g][c];
+    for (uint32_t i = 0; i < N_PRESETS; i++) b.grp[i] = preset_grp[i];
+    for (uint32_t i = N_OLD; i < N_PRESETS; i++) { b.p[i - N_OLD] = presets[i]; for (uint32_t e = 0; e < N_FX; e++) b.fx[i - N_OLD][e] = fx_pack(&preset_fx[i][e]); }
+    b.crc = crc32_buf((const uint8_t *)&b, sizeof b - 4u);
+    if (pbank_valid(old) && pbank_at(old)->seq == bank_seq && pbank_at(old)->crc == b.crc) return 0;
+    b.seq = bank_seq + 1u;
+    b.crc = crc32_buf((const uint8_t *)&b, sizeof b - 4u);
+    const uint32_t a = PBANK_BASE + k * PBANK_SZ;
+    if (fl_erase(a + PAGE_SZ) || fl_erase(a) || fl_prog(a, (const uint8_t *)&b, sizeof b)) return 2;
+    if (!pbank_valid(k) || pbank_at(k)->seq != b.seq) return 2;
+    bank_seq = b.seq;
+    return 0;
 }
 
 static void presets_init(void) {
@@ -684,10 +770,10 @@ static void presets_init(void) {
     if (best >= 0) {
         const PStoreHdr *h = pstore_page((uint32_t)best);
         const Preset *src = (const Preset *)(h + 1);
-        for (uint32_t i = 0; i < N_PRESETS; i++) presets[i] = src[i];
-        cur_preset = h->cur < N_PRESETS ? h->cur : 0;
+        for (uint32_t i = 0; i < N_OLD; i++) presets[i] = src[i];
+        cur_preset = h->cur;
         midi_ch = h->midi_ch <= 16 ? h->midi_ch : 0;      /* 0..15 = Kanal 1..16, 16 = Omni */
-        set_flags = h->flags & 31u;
+        set_flags = h->flags & SF_ALL;
         in_trim = (h->in_trim >= -IN_TRIM_MAX && h->in_trim <= IN_TRIM_MAX) ? h->in_trim : 0;
         store_seq = h->seq;
         const PCal *c = pcal_page((uint32_t)best);
@@ -695,35 +781,38 @@ static void presets_init(void) {
         const PExt *x = pext_page((uint32_t)best);
         pext_load(pext_ok(x) ? x : 0);
     } else {
-        for (uint32_t i = 0; i < N_PRESETS; i++) preset_defaults(i, &presets[i]);
+        for (uint32_t i = 0; i < N_OLD; i++) preset_defaults(i, &presets[i]);
         cur_preset = 0; midi_ch = 0; set_flags = 0; in_trim = 0; store_seq = 0;
         pext_load(0);
     }
+    bank_init();
+    if (cur_preset >= n_slots) cur_preset = 0;
 }
 
 /* cal_only: nur die Pedal-Kalibrierung erneuern; Presets und Einstellungen bleiben, wie sie im Flash stehen (nichts Ungespeichertes mitnehmen).
  * 0 = ok, 1 = kein Flash fuer Presets, 2 = Schreibfehler */
 static int store_write(uint32_t cal_only) {
     if (!store_base) return 1;
-    static uint8_t buf[sizeof(PStoreHdr) + sizeof presets + sizeof(PCal) + sizeof(PExt)] __attribute__((aligned(4)));
+    static uint8_t buf[sizeof(PStoreHdr) + OLD_SZ + sizeof(PCal) + sizeof(PExt)] __attribute__((aligned(4)));
     PStoreHdr *h = (PStoreHdr *)buf;
     Preset *dst = (Preset *)(h + 1);
-    PCal *cal = (PCal *)(dst + N_PRESETS);
+    PCal *cal = (PCal *)(dst + N_OLD);
     PExt *ext = (PExt *)(cal + 1);
+    if (!cal_only && bank_write()) return 2;
     const uint32_t old = store_seq & 1u;
     if (cal_only && pstore_valid(old) && pstore_page(old)->seq == store_seq) {
         const uint8_t *src = (const uint8_t *)pstore_page(old);
         for (uint32_t i = 0; i < sizeof buf; i++) buf[i] = src[i];    /* the extra block too, exactly as it stands */
     } else {
-        for (uint32_t i = 0; i < N_PRESETS; i++) dst[i] = presets[i];
+        for (uint32_t i = 0; i < N_OLD; i++) dst[i] = presets[i];
         h->magic = PSTORE_MAGIC; h->cur = (uint8_t)cur_preset; h->midi_ch = (uint8_t)midi_ch; h->flags = (uint8_t)set_flags; h->in_trim = (int8_t)in_trim;
         ext->magic = PEXT_MAGIC; ext->ver = 1; ext->pattern = (uint8_t)dr_pat; ext->bpm = (uint8_t)dr_bpm; ext->level = (uint8_t)dr_lvl;
         ext->loop_level = (uint8_t)lp_lvl; ext->rsv[0] = (uint8_t)(hiss_st + 1u); ext->rsv[1] = (uint8_t)(hiss_thr + HISS_THR + 1); ext->rsv[2] = 0;
-        for (uint32_t i = 0; i < N_PRESETS; i++) for (uint32_t e = 0; e < N_FX; e++) ext->fx[i][e] = fx_pack(&preset_fx[i][e]);
+        for (uint32_t i = 0; i < N_OLD; i++) for (uint32_t e = 0; e < N_FX; e++) ext->fx[i][e] = fx_pack(&preset_fx[i][e]);
         ext->crc = crc32_buf((const uint8_t *)ext, sizeof *ext - 4u);
     }
     h->seq = store_seq + 1;
-    h->crc = crc32_buf((const uint8_t *)dst, sizeof presets);
+    h->crc = crc32_buf((const uint8_t *)dst, OLD_SZ);
     const uint32_t cok = ped_max >= ped_min + PED_SPAN;
     cal->magic = cok ? PCAL_MAGIC : 0xFFFFFFFFu; cal->min = (uint16_t)ped_min; cal->max = (uint16_t)ped_max;
     cal->crc = crc32_buf((const uint8_t *)cal, 8);
@@ -801,7 +890,7 @@ static void show_preset(void) {                                     /* preset ch
     show_msg(b, WHITE);
 }
 static void preset_select(uint32_t i) {
-    cur_preset = i % N_PRESETS;
+    cur_preset = i < n_slots ? i : 0;
     preset_to_blk(cur_preset);
     if (n_amp && blk[B_AMP].type >= n_amp) blk[B_AMP].type = 0;
     if (n_cab && blk[B_CAB].type >= n_cab) blk[B_CAB].type = 0;
@@ -810,7 +899,15 @@ static void preset_select(uint32_t i) {
     if (rt_ok) preset_send_all();
     draw_preset(); draw_amp(); draw_amp_params(); draw_cab(); draw_fx();
     if (scr == SCR_FX && !(dbg || stm || brw || ned)) { fx_draw(); show_preset(); }
+    else if (scr_shows(SCR_GRP)) gr_draw();
     leds_update();
+}
+static void fx_only_set(uint32_t on) {
+    if (on) set_flags |= SF_FXONLY; else set_flags &= ~SF_FXONLY;
+    set_changed = 1;
+    send_type(B_AMP); send_type(B_CAB); leds_update();
+    draw_preset(); draw_amp(); draw_cab(); draw_amp_params();
+    if (scr_shows(SCR_MAIN)) show_msg(on ? "FX only: amp and cab off" : "Amp and cab as in the preset", on ? C_FX : C_AMP);
 }
 
 static void show_msg(const char *m, uint16_t col) {
@@ -920,6 +1017,7 @@ static void tap_press(void) {                                      /* main view 
 }
 
 static void preset_save_current(void) {
+    if (preset_grp[cur_preset] == NO_GRP) { uint32_t g = 0; while (g < N_GROUPS - 1u && !grp_used(g)) g++; if (!grp_used(g)) grp_set_name(g = 0, "My presets"); preset_grp[cur_preset] = (uint8_t)g; }
     blk_to_preset(cur_preset);
     int r = presets_commit();
     if (r == 0) { preset_dirty = 0; show_msg("Preset saved", GREEN); }
@@ -993,7 +1091,7 @@ static void names_fetch(void) {
  * 11 SYS id hi lo -> 51 status       (id 0 Pedal-Modus, 1 Kalibrierung zuruecksetzen)
  * 20 RT-Rahmen durchreichen -> 21 (oder 7F 20 bei Timeout) */
 static void sx_reply(uint8_t cmd, const uint8_t *d, uint32_t n) {
-    static uint8_t o[96];
+    static uint8_t o[112];
     o[0] = 0xF0; o[1] = 0x7D; o[2] = 'O'; o[3] = 'G'; o[4] = cmd;
     for (uint32_t i = 0; i < n; i++) o[5 + i] = d[i] & 0x7Fu;
     o[5 + n] = 0xF7;
@@ -1174,7 +1272,7 @@ static void midi_poll(void) {
         if (brw || ned) continue;
         const uint8_t type = m[0] & 0xF0u;
         if (type == 0xC0 && !(set_flags & SF_NO_RECV)) {
-            if (m[1] < N_PRESETS) preset_select(m[1]);
+            if (m[1] < n_slots && preset_grp[m[1]] != NO_GRP) preset_select(m[1]);
         } else if (type == 0xB0 && !(set_flags & SF_NO_CC)) {
             const uint32_t c = m[1], v = m[2];
             if ((c >= 20 && c <= 24) || c == 31) {                  /* 31 = Patch-Pegel */
@@ -1186,6 +1284,7 @@ static void midi_poll(void) {
                 blk[bi].on = v >= 64u ? 1 : 0;
                 if (bi == B_CAB) cab_sync();
                 send_type(bi); draw_amp(); draw_cab(); draw_amp_params(); leds_update(); mark_dirty();
+            } else if (c == 33) { if (!fx_only() != (v < 64u)) fx_only_set(v >= 64u);
             } else if ((c == 29 && n_amp) || (c == 30 && n_cab)) {
                 const uint32_t bi = c == 29 ? B_AMP : B_CAB, n = c == 29 ? n_amp : n_cab;
                 blk[bi].type = (uint8_t)(v % n);
@@ -1212,7 +1311,7 @@ static void ped_set_mode(uint32_t m) {
 static void sx_sget(void) {
     uint8_t d[24], *q = d;
     const uint32_t fresh = tun_ms && (uint32_t)(g_ms - tun_ms) < 600u && dbg == 2;
-    *q++ = (uint8_t)blk[B_EQ].on; *q++ = (uint8_t)(cab_r & 0x7Fu); *q++ = (uint8_t)ped_tgt; *q++ = (uint8_t)(set_flags & 31u);
+    *q++ = (uint8_t)blk[B_EQ].on; *q++ = (uint8_t)(cab_r & 0x7Fu); *q++ = (uint8_t)ped_tgt; *q++ = (uint8_t)(set_flags & SF_ALL);
     *q++ = (uint8_t)midi_ch; *q++ = (uint8_t)ped_mode; *q++ = (uint8_t)(dbg == 2 ? 2 : (dbg ? 1 : 0)); *q++ = (uint8_t)n_cab;
     *q++ = fresh ? (uint8_t)((tun_hz10 >> 7) & 0x7Fu) : 0; *q++ = fresh ? (uint8_t)(tun_hz10 & 0x7Fu) : 0; *q++ = fresh ? (uint8_t)(tun_conf & 0x7Fu) : 0; *q++ = (uint8_t)fresh;
     *q++ = (uint8_t)(in_trim + IN_TRIM_MAX);
@@ -1297,14 +1396,45 @@ static uint8_t sx_sset(uint32_t id, uint32_t v) {
     case 11: if (v > 2u * IN_TRIM_MAX) return 1; in_trim = (int32_t)v - IN_TRIM_MAX; send_in_trim(); set_changed = 1; if (stm) stm_draw(); return 0;
     case 12: case 13: case 14: case 15: return drum_set(id, v);
     case 16: case 17: { const uint8_t r = hiss_set(id - 16u, v); if (!r && stm) stm_draw(); return r; }
+    case 18: if (v > 1) return 1; fx_only_set(v); if (stm) stm_draw(); return 0;
     default: return 1;
     }
+}
+
+/* Groups (since v0.31). 7F = no group, a free slot.
+ *   1C 7F -> 5C slots groups, then the group of every slot      1C g -> 5C g + 16 characters, all spaces = no such group
+ *   1D 0 g name[16] -> 5D status   name or rename a group; all spaces removes it, refused while presets are in it
+ *   1D 1 slot g     -> 5D status   put a slot into a group, or 7F = free it. Stored with COMMIT, like the presets */
+static uint32_t sx_groups(const uint8_t *in, uint32_t n) {
+    if (in[4] == 0x1C && n == 7 && in[5] == 0x7Fu) {
+        uint8_t d[2 + N_PRESETS];
+        d[0] = (uint8_t)n_slots; d[1] = N_GROUPS;
+        for (uint32_t i = 0; i < n_slots; i++) d[2 + i] = preset_grp[i] & 0x7Fu;
+        sx_reply(0x5C, d, 2u + n_slots);
+    } else if (in[4] == 0x1C && n == 7 && in[5] < N_GROUPS) {
+        uint8_t d[17]; d[0] = in[5];
+        for (uint32_t k = 0; k < 16; k++) d[1 + k] = (uint8_t)grp_name[in[5]][k];
+        sx_reply(0x5C, d, sizeof d);
+    } else if (in[4] == 0x1D && n >= 8) {
+        uint8_t st = 1;
+        if (n_slots == N_OLD) st = 1;                               /* nowhere to store them */
+        else if (in[5] == 0 && n == 24 && in[6] < N_GROUPS) {
+            uint32_t blank = 1;
+            for (uint32_t k = 0; k < 16; k++) if (in[7 + k] != ' ') blank = 0;
+            if (!blank || !grp_count(in[6], n_slots)) { grp_set_name(in[6], (const char *)&in[7]); st = 0; }
+        } else if (in[5] == 1 && n == 9 && in[6] < n_slots && (in[7] == 0x7Fu || grp_used(in[7]))) {
+            preset_grp[in[6]] = in[7] == 0x7Fu ? NO_GRP : in[7]; st = 0;
+        }
+        if (!st) { if (scr_shows(SCR_GRP)) gr_open(0); else if (scr_shows(SCR_MAIN)) draw_preset(); }
+        sx_reply(0x5D, &st, 1);
+    } else return 0;
+    return 1;
 }
 
 /* 18 FXGET, 19 FXSET, 1A FXPUT, 1B LOOP: docs/EFFECTS_LOOPER.md. Record = 5 x (on type p0_hi p0_lo p1 p2) */
 static void rx_poll(void);
 static uint32_t sx_effects(const uint8_t *in, uint32_t n) {         /* 1 = answered */
-    if (in[4] == 0x18 && n >= 7 && (in[5] < N_PRESETS || in[5] == 0x7Fu)) {
+    if (in[4] == 0x18 && n >= 7 && (in[5] < n_slots || in[5] == 0x7Fu)) {
         uint8_t d[1 + 6 * N_FX], *q = d;
         *q++ = dsp_ok() ? (dsp_old() ? 1 : dsp_new() ? 3 : 2) : 0;
         for (uint32_t e = 0; e < N_FX; e++) {
@@ -1318,7 +1448,7 @@ static uint32_t sx_effects(const uint8_t *in, uint32_t n) {         /* 1 = answe
         sx_reply(0x59, &st, 1);
     } else if (in[4] == 0x1A) {
         Fx f[N_FX];
-        uint8_t st = (dsp_ok() && n == 7u + 6u * N_FX && in[5] < N_PRESETS) ? 0 : 1;
+        uint8_t st = (dsp_ok() && n == 7u + 6u * N_FX && in[5] < n_slots) ? 0 : 1;
         for (uint32_t e = 0; e < N_FX && !st; e++) {                 /* check everything first: a bad record changes nothing */
             const uint8_t *s = &in[6 + 6 * e];
             f[e].on = s[0]; f[e].type = s[1]; f[e].p0 = (uint16_t)((uint32_t)s[2] << 7 | s[3]); f[e].p1 = s[4]; f[e].p2 = s[5];
@@ -1373,7 +1503,7 @@ static void sysex_service(void) {
         sx_reply(0x51, &st, 1);
     } else if (in[4] == 0x04 && n >= 7) {                       /* PGET idx -> 44 + 30 Bytes */
         uint8_t d[32], k = 0;
-        if (in[5] < N_PRESETS) {
+        if (in[5] < n_slots) {
             const Preset *p = &presets[in[5]];
             for (uint32_t c = 0; c < 16; c++) d[k++] = (uint8_t)p->name[c] & 0x7Fu;
             d[k++] = p->amp_on; d[k++] = p->model; d[k++] = p->cab_on; d[k++] = p->ir; d[k++] = p->ns_on;
@@ -1384,7 +1514,7 @@ static void sysex_service(void) {
         sx_reply(0x44, d, k);
     } else if (in[4] == 0x12 && n >= 37) {                      /* PSET idx + 30 Bytes -> 52 status */
         uint8_t st = 1;
-        if (in[5] < N_PRESETS) {
+        if (in[5] < n_slots) {
             Preset *p = &presets[in[5]];
             const uint8_t *s = &in[6];
             for (uint32_t c = 0; c < 16; c++) p->name[c] = (char)s[c];
@@ -1397,7 +1527,7 @@ static void sysex_service(void) {
         }
         sx_reply(0x52, &st, 1);
     } else if (in[4] == 0x13 && n >= 7) {                       /* PSEL idx -> 53 status */
-        uint8_t st = in[5] < N_PRESETS ? 0 : 1;
+        uint8_t st = in[5] < n_slots ? 0 : 1;
         if (!st) preset_select(in[5]);
         sx_reply(0x53, &st, 1);
     } else if (in[4] == 0x14) {                                 /* COMMIT -> 54 status */
@@ -1405,7 +1535,7 @@ static void sysex_service(void) {
         if (!st) { if (!preset_dirty) draw_preset(); show_msg("Presets saved", GREEN); }
         sx_reply(0x54, &st, 1);
     } else if (in[4] == 0x15 && n >= 7) {                       /* PCAP idx: aktuellen Zustand in Slot idx (ohne Flash) -> 55 */
-        uint8_t st = in[5] < N_PRESETS ? 0 : 1;
+        uint8_t st = in[5] < n_slots ? 0 : 1;
         if (!st) { blk_to_preset(in[5]); if (in[5] == cur_preset) { preset_dirty = 0; draw_preset(); } }
         sx_reply(0x55, &st, 1);
     } else if (in[4] == 0x16) {
@@ -1414,6 +1544,8 @@ static void sysex_service(void) {
         uint8_t st = sx_sset(in[5], ((uint32_t)in[6] << 7) | in[7]);
         sx_reply(0x57, &st, 1);
     } else if (in[4] >= 0x18 && in[4] <= 0x1B && in[n - 1] == 0xF7 && sx_effects(in, (uint32_t)n)) {
+        /* answered */
+    } else if ((in[4] == 0x1C || in[4] == 0x1D) && in[n - 1] == 0xF7 && sx_groups(in, (uint32_t)n)) {
         /* answered */
     } else if (in[4] >= 0x30 && in[4] <= 0x34 && in[n - 1] == 0xF7) {
         const uint32_t rl = dec7(&in[5], (uint32_t)n - 6u, raw);
@@ -1628,6 +1760,8 @@ int main(void) {
             }
         } else if (su && scr == SCR_LEARN) {
             ln_turn(su);
+        } else if (su && scr == SCR_GRP) {
+            gr_step(su);
         } else if (su && scr == SCR_LOOP) {
             const int32_t v = (int32_t)lp_lvl + su * 2;
             if (loop_set_level((uint32_t)(v < 0 ? 0 : (v > 100 ? 100 : v)))) loop_try(0);   /* not available: say why */
@@ -1689,6 +1823,8 @@ int main(void) {
             drum_field(old); drum_field(dr_sel);
         } else if (sl && scr == SCR_LEARN) {
             ln_pick(sl);
+        } else if (sl && scr == SCR_GRP) {
+            gr_step(sl);
         } else if (sl && scr == SCR_LOOP) {
             /* looper: nothing to select */
         } else if (sl) {
@@ -1712,6 +1848,8 @@ int main(void) {
                 drum_try(12, !dr_on);
             } else if (!t1 && scr == SCR_LEARN) {
                 ln_play();
+            } else if (!t1 && scr == SCR_GRP) {
+                gr_press();
             } else if (!t1 && scr == SCR_LOOP) {
                 loop_try(1);
             } else if (!t1 && !dbg && sel_par >= F_FX) {
@@ -1735,11 +1873,13 @@ int main(void) {
             } else if (!t2 && stm) {
                 stm_close();
             } else if (!t2 && scr) {
-                if (!dbg) { if (scr == SCR_LEARN) ln_back(); else scr_close(); }
+                if (!dbg) { if (scr == SCR_LEARN) ln_back(); else if (scr == SCR_GRP) gr_back(); else scr_close(); }
             } else if (!t2 && !dbg && edit_touch()) {
                 /* first click: only shows the edit view */
             } else if (!t2 && !dbg && sel_par >= F_FX) {
                 fx_try(sel_par - F_FX, 0, blk[field_blk(sel_par)].on ? 0 : 1);
+            } else if (!t2 && !dbg && fx_only() && (field_blk(sel_par) == B_AMP || field_blk(sel_par) == B_CAB) && sel_par != 7) {
+                show_msg("FX only is on. Hold PLAY to end it", C_FX);
             } else if (!t2 && !dbg && sel_par == 8) {
                 cab_r = cab_r ? 0 : (uint32_t)blk[B_CAB].type + 1u;   /* rechts getrennt / wie links */
                 send_cab_r(); draw_cab(); mark_dirty();
@@ -1755,10 +1895,11 @@ int main(void) {
                 }
             }
         }
-        /* Footswitches. Main view and effects: left = preset down, held = tuner; right = preset up, held = looper (both on release).
+        /* Footswitches. Main view and effects: left = preset down, held = tuner; right = preset up, held = looper (both on release); both = groups.
+         * Groups: left and right = up and down, both = play.
          * Drums: left = tap tempo, right = start/stop. Looper: right = main action at once (foot_fast), left see below. */
         static uint32_t fl_t0, fl_pend, fr_t0, fr_pend;
-        const uint32_t menu = dbg || stm || brw || ned, feet = menu ? 0 : (scr == SCR_DRUM ? 2u : (scr == SCR_LOOP ? 3u : scr == SCR_LEARN ? 4u : 1u));
+        const uint32_t menu = dbg || stm || brw || ned, feet = menu ? 0 : (scr == SCR_DRUM ? 2u : (scr == SCR_LOOP ? 3u : scr == SCR_LEARN ? 4u : scr == SCR_GRP ? 5u : 1u));
         foot_fast();
         const uint8_t f1 = (uint8_t)rd(GPIOA_BASE, 8), f2 = f2_now;
         if (f1 != fl && (uint32_t)(g_ms - f1_ms) >= 25u) {
@@ -1766,13 +1907,15 @@ int main(void) {
             if (!f1) {
                 fl_t0 = g_ms; fl_pend = 0;
                 if (dbg == 2) tun_close();
-                else if (feet == 1u) fl_pend = 1;
+                else if ((feet == 1u || feet == 5u) && !fr) { fr_pend = 0; gr_feet(); }       /* both */
+                else if (feet == 1u || feet == 5u) fl_pend = feet;
                 else if (feet == 2u) { const uint32_t ms = tap_ms(); if (ms) tap_drums(ms); }
                 else if (feet == 4u) ln_foot(0);
                 else if (feet == 3u) { if (lp_state == 2) loop_try(2); else if (lp_state > 2) fl_pend = 3; }   /* recording: the moment counts */
             } else if (fl_pend == 1u && feet == 1u) {
-                preset_select(cur_preset + N_PRESETS - 1u);
-                midi_pc_out();
+                preset_step(-1);
+            } else if (fl_pend == 5u && feet == 5u) {
+                gr_step(-1);
             } else if (fl_pend == 3u && feet == 3u && lp_state != 5) {
                 loop_try(2);
             }
@@ -1793,15 +1936,16 @@ int main(void) {
             if (!f2) {
                 fr_t0 = g_ms; fr_pend = 0;
                 if (dbg == 2) tun_close();
-                else if (feet == 1u) fr_pend = 1;
+                else if ((feet == 1u || feet == 5u) && !fl) { fl_pend = 0; gr_feet(); }
+                else if (feet == 1u || feet == 5u) fr_pend = feet;
                 else if (feet == 2u) drum_try(12, !dr_on);
                 else if (feet == 4u) ln_foot(1);
             } else if (fr_pend) {
+                if (feet == 1u && fr_pend == 1u) preset_step(1); else if (feet == 5u && fr_pend == 5u) gr_step(1);
                 fr_pend = 0;
-                if (feet == 1u) { preset_select(cur_preset + 1u); midi_pc_out(); }
             }
         }
-        if (fr_pend && !f2 && (uint32_t)(g_ms - fr_t0) >= 700u) {
+        if (fr_pend == 1u && !f2 && (uint32_t)(g_ms - fr_t0) >= 700u) {
             fr_pend = 0;
             if (feet == 1u) scr_open(SCR_LOOP);
         }
@@ -1828,13 +1972,23 @@ int main(void) {
         now[5] = (uint8_t)rd(GPIOC_BASE, 12);
         GPIO_BSRR(GPIOC_BASE) = 1u << mat_row_pin[1];
         static uint8_t last_now[6] = {1, 1, 1, 1, 1, 1};
+        static uint32_t key_pend, key_t0;                            /* button + 1 that waits for its release */
         uint8_t cur[6];                                              /* Taste gilt erst, wenn zwei Scans in Folge gleich sind */
         for (uint32_t i = 0; i < 6; i++) { cur[i] = (now[i] == last_now[i]) ? now[i] : mrow[i]; last_now[i] = now[i]; }
         for (uint32_t i = 0; i < 6; i++) if (!now[i]) mat_busy_until = g_ms + 200u;
         for (uint32_t i = 0; i < 6; i++) {
             if (cur[i] != mrow[i]) {
                 mrow[i] = cur[i];
-                if (ned) {
+                const uint32_t held = cur[i] && key_pend == i + 1u;  /* PLAY and EXP act on release in the main view: held, they do something else */
+                if (held) key_pend = 0;
+                if (held && !MODAL()) {
+                    if (i == 3) {
+                        if (set_flags & SF_BIG) edit_touch();
+                        blk[B_NS].on ^= 1u;
+                        send_type(B_NS); draw_gate(); leds_update(); mark_dirty();
+                        show_msg(blk[B_NS].on ? "Gate on" : "Gate off", C_GATE);
+                    } else { edit_until = 0; ovl_until = 0; set_flags ^= SF_BIG; set_changed = 1; ui_back(); }       /* big view on/off */
+                } else if (ned) {
                     if (!cur[i] && i == 0) ned_close(1);             /* SAVE: speichern */
                 } else if (brw) {
                     /* im Browser keine Wirkung */
@@ -1854,25 +2008,24 @@ int main(void) {
                     else if (scr == SCR_DRUM || scr == SCR_LEARN) { const uint32_t ms = tap_ms(); if (ms) tap_drums(ms); }
                     else tap_press();
                 } else if (i == 0) {                                 /* SAVE */
-                    if (scr == SCR_DRUM || scr == SCR_LOOP) { const int r = presets_commit(); show_msg(r ? "Save failed" : "Settings saved", r ? RED : GREEN); }
-                    else if (scr != SCR_LEARN) ned_open();
+                    if (scr == SCR_GRP) gr_save();
+                    else if (scr == SCR_DRUM || scr == SCR_LOOP) { const int r = presets_commit(); show_msg(r ? "Save failed" : "Settings saved", r ? RED : GREEN); }
+                    else if (scr != SCR_LEARN) ned_open(NED_PRESET);
                 } else if (i == 3) {                                 /* PLAY: the main action of the screen; otherwise the gate */
                     if (scr == SCR_LOOP) loop_try(1);
                     else if (scr == SCR_LEARN) ln_play();
                     else if (scr == SCR_DRUM) drum_try(12, !dr_on);
-                    else {
-                        if (set_flags & SF_BIG) edit_touch();
-                        blk[B_NS].on ^= 1u;
-                        send_type(B_NS); draw_gate(); leds_update(); mark_dirty();
-                        show_msg(blk[B_NS].on ? "Gate on" : "Gate off", C_GATE);
-                    }
+                    else if (scr == SCR_GRP) gr_press();
+                    else if (scr == SCR_MAIN) { key_pend = 4; key_t0 = g_ms; }
+                    else { blk[B_NS].on ^= 1u; send_type(B_NS); leds_update(); mark_dirty(); show_msg(blk[B_NS].on ? "Gate on" : "Gate off", C_GATE); }
                 } else if (scr) {                                    /* EXP: from any screen back to the main view ... */
                     scr_close();
-                } else {                                             /* ... and there the big view on/off */
-                    edit_until = 0; ovl_until = 0; set_flags ^= SF_BIG; set_changed = 1;
-                    ui_back();
-                }
+                } else { key_pend = 5; key_t0 = g_ms; }              /* ... and there the big view on/off, held: groups */
             }
+        }
+        if (key_pend && (uint32_t)(g_ms - key_t0) >= 700u) {
+            const uint32_t k = key_pend; key_pend = 0;
+            if (MODAL()) { } else if (k == 4u) fx_only_set(!fx_only()); else gr_open(0);
         }
 
         /* Master-Poti */
@@ -1922,6 +2075,7 @@ int main(void) {
             }
             if (beat != dr_beat) { const uint32_t was = dr_beat; dr_beat = beat; if (scr_shows(SCR_DRUM)) drum_beat(was); }
         }
+        tick_service();
         if (scr_shows(SCR_LEARN)) ln_service();
         midi_poll();
         if (dbg == 2) tun_service();

@@ -23,13 +23,15 @@ please report problems with it here, not there.
 | **Presets** | 126 sounds in the editor's library, with captured amps, real cabs or effects only. |
 | **Drums** | Built-in patterns, 40 to 240 BPM, tap tempo. Arpeggio and slicer follow the tempo. |
 | **Looper** | Up to 80 seconds with overdub and undo. |
+| **Groups of presets** | 96 presets in up to 16 groups, like folders: one per song, or Fuzz, Covers, Synth. The foot switches stay inside the group. |
+| **FX only** | One switch turns amp and cab off for every preset, for playing into a real amp. |
 | **Pedal screen** | New main screen with a picture of each effect, large preset view, effect, drum and looper screens, and a tuner with a guitarist who reacts to your tuning. |
 | **Editor** | Whole signal chain on one page, every knob live, undo, compare with the stored sound, a library of sounds to try without storing, presets swapped by dragging. |
 | **Hiss** | The input converter no longer starts up noisy (-111 instead of -55 dBFS, see [firmware notes](firmware/README.md)), plus an adjustable filter for steady noise from the input. |
 | **Crash guard** | If the sound chip ever stops, it restarts itself after a few seconds instead of staying silent. |
 | **USB recording** | The micro-USB socket as a sound card for recording, 48 kHz, 24 bit. **Only tested against a simulated computer so far.** |
 
-From the original: NAM A2-Lite amp models, noise gate, EQ, stereo cab IRs, 32 presets, USB-MIDI, and installing through the browser without a debug probe.
+From the original: NAM A2-Lite amp models, noise gate, EQ, stereo cab IRs, presets, USB-MIDI, and installing through the browser without a debug probe.
 
 ## Screenshots
 
@@ -42,6 +44,7 @@ From the original: NAM A2-Lite amp models, noise gate, EQ, stereo cab IRs, 32 pr
 | ![Tuner](editor/img/tuner.png) | ![Name editor](editor/img/name.png) | ![Settings](editor/img/settings.png) |
 | ![Chords](editor/img/chord.png) | ![Scale practice](editor/img/practice.png) | ![Jam](editor/img/jam.png) |
 | ![Find the note](editor/img/find.png) | ![Harmony](editor/img/harmony.png) | ![Learn guitar](editor/img/learn.png) |
+| ![Groups of presets](editor/img/groups.png) | ![Presets of one group](editor/img/group.png) | |
 
 **The editor** (demo mode)
 

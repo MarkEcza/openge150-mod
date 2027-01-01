@@ -36,6 +36,7 @@ file names of the originals.
 
 | File | Presets | Needs |
 |---|---|---|
+| `presets-groups.json` | 46 in six groups: fuzz synths, distorted synths, arpeggios, fuzz arpeggios, synths with an amp, and one song as an example | UI v0.31 for groups (v0.30 without), DSP v0.15 |
 | `presets-harmony-amps.json` | 24 with amp and cab: harmonies, octaves, organ, pads, talk box, tape and dual echoes | UI v0.30, DSP v0.15 |
 | `presets-harmony-synths.json` | 32 without amp: harmonies, octaves, pads, sync and duo synths, organs, talk box, step filters | UI v0.30, DSP v0.15 |
 | `presets-synth-bank.json` | 32 without amp: synths, arpeggios, textures | UI v0.26, DSP v0.11 |

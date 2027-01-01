@@ -42,7 +42,7 @@ ok(same((await g.fxGet())[3], { on: true, type: 2, p: [1000, 11, 12] }) && (awai
 rxLog.length = 0; await g.fxPut(5, REC); ok(rxLog[0].length === 32 && rxLog[0].slice(0, 2).join() === '26,5', 'FXPUT: 1A, preset, 30 bytes'); ok(same(await g.fxGet(5), REC), 'FXPUT -> FXGET of a stored preset');
 rxLog.length = 0; let all = true;
 for (const a of [[0, 0, 2], [0, 1, 18], [2, 1, 11], [0, 2, 101], [3, 2, 19], [3, 2, 1001], [3, 3, 101], [5, 0, 1], [0, 5, 1], [0, 2, -1], [0, 2, 0.5]]) all &&= await rejects(() => g.fxSet(...a));
-ok(all, 'FXSET out of range refused'); all = await rejects(() => g.fxPut(32, REC)) && await rejects(() => g.fxPut(0, REC.slice(1))) && await rejects(() => g.fxGet(32)) && await rejects(() => g.loop(6)) && await rejects(() => g.loop(LOOP.LEVEL, 101)) && await rejects(() => g.loop(LOOP.LEVEL, -1));
+ok(all, 'FXSET out of range refused'); all = await rejects(() => g.fxPut(g.slots, REC)) && await rejects(() => g.fxPut(0, REC.slice(1))) && await rejects(() => g.fxGet(g.slots)) && await rejects(() => g.loop(6)) && await rejects(() => g.loop(LOOP.LEVEL, 101)) && await rejects(() => g.loop(LOOP.LEVEL, -1));
 ok(all && !rxLog.length, 'FXPUT, FXGET, LOOP out of range refused, nothing sent');
 // the device refuses too: a bad field refuses the whole record
 const badRec = fxEncode(REC); badRec[4] = 101; let a = await g.request(0x1a, [5, ...badRec]); ok(a[4] === 0x5a && a[5] === 1 && same(await g.fxGet(5), REC), 'simulator: FXPUT with one bad field changes nothing');

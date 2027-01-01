@@ -48,7 +48,8 @@
     <ol id="presetList" class="preset-list"></ol>
     <ol id="libList" class="preset-list" hidden></ol>
     <div class="side-actions">
-      <div id="tryBar" class="try-bar" hidden role="status"><span>Trying <b id="tryName"></b>. Nothing is stored yet.</span><button id="tryKeep" class="primary">Keep it in this preset</button><button id="tryBack">Go back</button></div>
+      <div id="tryBar" class="try-bar" hidden role="status"><span>Trying <b id="tryName"></b>. Nothing is stored yet.</span><button id="tryAdd" class="primary" hidden>Add as a new preset</button><button id="tryKeep">Keep it in this preset</button><button id="tryBack">Go back</button></div>
+      <div class="free-row"><button id="groupNew" hidden>New group</button><span id="freeInfo" class="hint"></span></div>
       <p id="presetInfo" class="hint" role="status"></p>
       <button id="presetCommit" disabled title="Write all presets and settings to the memory of the pedal">Store all in pedal</button>
     </div>
@@ -82,7 +83,7 @@
             <li><b>46 effects in five blocks:</b> from overdrive, delay and reverb to a harmonizer, octaver, synths, organ, talk box and whammy</li>
             <li><b>Learn guitar on the pedal:</b> chords, scales, jam along and a note game, and it hears what you play</li>
             <li><b>Drums and a looper</b> of up to 80 seconds, and a tuner</li>
-            <li><b>32 presets</b>, MIDI over USB, and this editor: you hear every knob while you turn it</li>
+            <li><b>96 presets in groups</b>, one per song or kind of sound, MIDI over USB, and this editor: you hear every knob while you turn it</li>
           </ul>
           <p>Free and open source, unofficial, and only for the original GE150, not the Pro, Plus or Max. It replaces Mooer's firmware; you can go back with Mooer's own download.</p>
           <p><a href="guide.html">How to install it</a> &nbsp; <a href="manual.html">Manual</a> &nbsp; <a href="midi.html">MIDI list</a> &nbsp; <a href="https://github.com/MarkEcza/openge150-mod">Source and sounds on GitHub</a></p>
@@ -97,12 +98,15 @@
         <button id="presetNext" class="step-btn" aria-label="Next preset">&#8250;</button>
         <h1><span id="edLabel" class="cur-lbl">-</span> <span id="edName">No preset</span></h1>
         <button id="edRename" class="icon-btn" aria-label="Rename this preset" title="Rename">&#9998;</button>
+        <select id="edGroup" hidden aria-label="Group of this preset" title="Group of this preset"></select>
         <span id="edDirty" class="dirty-tag" hidden>not saved</span>
         <div class="head-actions">
           <button id="presetToggle" aria-expanded="false" aria-controls="sidebar">Presets</button>
           <span class="btn-group"><button id="undo" disabled title="Undo (Ctrl+Z)">Undo</button><button id="redo" disabled title="Redo (Ctrl+Y)">Redo</button></span>
           <button id="compare" aria-pressed="false" disabled title="Switch between your changes and the stored preset (C)">Hear stored</button>
+          <button id="fxOnly" aria-pressed="false" title="Amp and cab off for every preset, for example into a real amp. The presets stay as they are.">FX only</button>
           <button id="surprise" title="The amp, the cab and all levels stay. Undo brings the old sound back.">Random effects</button>
+          <button id="edSaveNew" disabled hidden title="Store the current sound as a new preset in the same group">Save as new</button>
           <button id="edSave" class="primary" disabled title="Store the current sound in this preset and write it to the pedal">Save</button>
         </div>
       </div>
@@ -379,7 +383,7 @@
       </div>
       <div class="card" id="backup">
         <h2>Preset backup</h2>
-        <p class="hint">Saves all 32 presets with their effects in one file and loads them back. Backups from older versions of this editor work too. After loading, use "Store all in pedal" to keep them.</p>
+        <p class="hint">Saves all presets with their effects and groups in one file and loads them back. Backups from older versions of this editor work too. After loading, use "Store all in pedal" to keep them.</p>
         <div class="actions">
           <button id="presetExport">Save presets to a file</button>
           <button id="presetImport">Load presets from a file</button>

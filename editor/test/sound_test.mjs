@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { FX_BLOCKS, fxDefaults, fxProblem, fxRange } from '../js/effects.js';
 import { History, changes, fitSound, kinds, sameSound, soundOf, surprise } from '../js/sound.js';
 import { ARP_NOTES, EQ_BANDS, SLICE_STEPS, STEPS_PER_BEAT, STEP_FILTER, VOWEL_PAIRS, cabFace, eqBand, eqGain, eqScope, eqValue, fxPad, fxScope, gateDb, gateScope, gateValue, padPos, padValue, tileOf } from '../js/scope.js';
-import { parseBackup } from '../js/backup.js';
+import { makeBackup, parseBackup } from '../js/backup.js';
+import * as grp from '../js/groups.js';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const P = (o = {}) => ({ name: 'A', ampOn: true, model: 1, cabOn: true, ir: 2, nsOn: false, amp: [50, 50, 50, 50, 50, 80], gate: [40, 35, 60], eqOff: false, pedalIn: false, pedalOn: false, cabR: 0, fx: fxDefaults(), ...o });
 const S = (o) => soundOf(P(o));
@@ -25,12 +26,24 @@ ok(!bad, `3000 changes from sound to sound arrive exactly (${bad} wrong)`); ok(!
   s = h.redo(s, t); s = h.redo(s, t); ok(sameSound(s, s2) && h.redo(s, t) === null, 'redo 1 and 2'); h.undo(s, t); s = s1; rest(); turn(2, 5); ok(!h.forth.length, 'a new edit ends redo');
   const big = any(); h.mark(s, big, t); const before = s; s = big; ok(sameSound(h.undo(s, t), before), 'undo after a whole sound'); const g = new History(5); for (let i = 0; i < 20; i++) { g.rest({ ...s, model: i }, i * 2000); g.edit('x' + i, i * 2000 + 1); } ok(g.back.length === 5, 'the number of steps is limited'); }
 
+// groups
+{ const gs = { names: ['A', '', 'B', ...Array(13).fill('')], of: Array.from({ length: 96 }, (_, i) => (i < 3 ? 0 : i === 40 || i === 50 ? 2 : -1)) };
+  ok(grp.near(gs, 40, 1, 96) === 50 && grp.near(gs, 50, 1, 96) === 40 && grp.near(gs, 0, -1, 96) === 2 && grp.near(null, 31, 1, 32) === 0, 'next preset stays in the group, without groups it is simply the next');
+  ok(grp.near(gs, 1, -1, 96, [0, 1, 2]) === null && grp.near(gs, 1, -1, 96, [1]) === 0 && grp.free(gs).length === 91 && grp.list(gs).join() === '0,2', 'free places, groups there are');
+  ok(grp.clean('  Caf\u00e9 del Mar at night ') === 'Caf? del Mar at', 'a group name the pedal can store');
+  const p = Array.from({ length: 96 }, (_, i) => (gs.of[i] >= 0 ? P({ name: 'n' + i }) : null)), b = parseBackup(makeBackup(p, gs));
+  ok(b.groups.join() === 'A,B' && b.presets.length === 5 && b.presets.every((x) => gs.names[gs.of[x.slot - 1]] === x.group && x.name === 'n' + (x.slot - 1)), 'copy of a pedal with groups: every preset with its place and group');
+  const j = JSON.parse(makeBackup(p, gs)), bad = (f) => { const c = structuredClone(j); f(c); try { parseBackup(JSON.stringify(c)); return false; } catch { return true; } };
+  ok(bad((c) => { c.presets[1].slot = 1; }) && bad((c) => { c.presets[1].slot = 97; }) && bad((c) => { delete c.presets[0].group; }) && bad((c) => { c.groups = Array.from({ length: 17 }, (_, i) => 'g' + i); }), 'damaged groups are refused');
+  ok(parseBackup(makeBackup(p.filter(Boolean))).groups === null, 'a file without groups');
+  const lib = grp.byName(parseBackup(readFileSync(new URL('../../sounds/real/presets-groups.json', import.meta.url), 'utf8')).presets); ok(lib.length === 6 && lib.every((g) => g.add === g.title && g.list.length >= 6), 'library groups: ' + lib.map((g) => g.title + ' ' + g.list.length)); }
+
 // library
-{ const files = ['presets-synth-bank.json', 'presets-all.json', 'presets-effects-only.json', 'presets-harmony-amps.json', 'presets-harmony-synths.json'].map((f) => parseBackup(readFileSync(new URL('../../sounds/real/' + f, import.meta.url), 'utf8')).presets), all = files.flat();
+{ const files = ['presets-synth-bank.json', 'presets-all.json', 'presets-effects-only.json', 'presets-harmony-amps.json', 'presets-harmony-synths.json', 'presets-groups.json'].map((f) => parseBackup(readFileSync(new URL('../../sounds/real/' + f, import.meta.url), 'utf8')).presets), all = files.flat();
   const full = { nAmp: 9, nCab: 12, hasFx: true, fxAvail: 3 }; ok(all.every((p) => !fitSound(p, full).missing.length && sameSound(fitSound(p, full).sound, soundOf(p))), `${all.length} library sounds fit a pedal with everything`);
   const old = files[0].map((p) => fitSound(p, { ...full, fxAvail: 1 })); ok(old.some((r) => r.missing.length) && old.every((r) => r.sound.fx.every((x, b) => !FX_BLOCKS[b].types[x.type].need)), 'older DSP firmware: the new effects are left out, and it is said');
   for (const avail of [0, 1, 2]) ok(files.slice(3).flat().every((p) => { const r = fitSound(p, { ...full, fxAvail: avail }), n = p.fx && FX_BLOCKS.some((b) => p.fx[b.key]?.on && (b.types[p.fx[b.key].type].need ?? 0) > avail); return !n || r.missing.length; }), `the v0.15 sounds say what is missing (pedal level ${avail})`);
-  ok(new Set(all.map((p) => p.name)).size >= 126, `${new Set(all.map((p) => p.name)).size} different names`);
+  ok(new Set(all.map((p) => p.name)).size >= 172, `${new Set(all.map((p) => p.name)).size} different names`);
   ok(all.every((p) => fitSound(p, { nAmp: 0, nCab: 0, hasFx: false, fxAvail: 0 }).sound.fx === null), 'pedal without effects'); ok(files[0].every((p) => kinds(p).includes('fx')) && files[0].filter((p) => kinds(p).includes('synth')).length > 20, 'kinds: effects only, synth'); }
 
 // pictures

@@ -1,7 +1,7 @@
 # Controls and screens on the pedal (UI firmware v0.25)
 
 Tested on a PC against a simulated pedal only, **not yet on real hardware**. Effects, drums and looper also need DSP firmware v0.5;
-with an older one the pedal shows a message instead. The bottom line of the screen shows the most important controls of that screen.
+with an older one the pedal shows a message instead. Since UI v0.31 the bottom line scrolls and names what each of the six buttons does on that screen; messages cover it for a moment.
 
 ## Main view
 | Control | Action |
@@ -10,13 +10,15 @@ with an older one the pedal shows a message instead. The bottom line of the scre
 | Top knob, press | list of models or cab IRs; on an effect tile: open the effect |
 | Bottom knob | select a field: model, cab left, cab right, gain, gate, bass, mid, treble, level, FX, DRIVE, MOD, DELAY, REVERB |
 | Bottom knob, press | switch that block on/off (cab right: same as left / separate) |
-| Left / right footswitch | preset down / up, **on release** |
+| Left / right footswitch | preset down / up within the group, **on release** |
 | Left footswitch, hold 0.7 s | tuner |
 | Right footswitch, hold 0.7 s | looper |
 | RHYTHM | drums; again: looper; again: back |
 | TAP | tap tempo: delay time if DELAY is on, drum tempo while the drums play |
 | PLAY | noise gate on/off |
+| PLAY, hold 0.7 s | **FX only** on/off: amp and cab off for every preset, stays on until you switch it back (UI v0.31) |
 | EXP | big view (preset number and name) on/off; on every other screen: back to the main view |
+| Both footswitches together, or EXP held 0.7 s | groups of presets (UI v0.31) |
 | SAVE | edit the name, then store the preset |
 | SYSTEM | settings, including Effects, Drums, Looper, Tuner, Input level, MIDI, pedal |
 
@@ -26,6 +28,20 @@ that first turn (or press of the bottom knob) changes nothing yet.
 An amber preset number means: changed, not stored yet. The chips PED, DRUM and LOOP show what is active.
 
 **Moved:** RHYTHM and TAP used to step through the cab IRs. Now select the field CAB LEFT and turn the top knob, or press it for the list.
+
+## Groups of presets (UI v0.31)
+96 presets in up to 16 groups, for example one per song. In a group the footswitches only go through the presets of that group, round and round.
+
+| Control | List of groups | In a group |
+|---|---|---|
+| Bottom knob, footswitches | choose | choose |
+| Top knob press, PLAY | open the group | play the preset |
+| Both footswitches | play the first preset of the group | play the preset |
+| SAVE | rename the group | move the preset to another group |
+| Bottom knob press | leave | back to the list |
+| Last line | **+ New group** | **+ Save this sound here** |
+
+The 32 presets from before the update are in the group "My presets", in the same order. Deleting groups and presets is done in the editor.
 
 ## Effects
 | Control | Action |

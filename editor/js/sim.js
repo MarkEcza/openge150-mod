@@ -60,7 +60,10 @@ function gdFw(cmd, p) {
 // Older firmware: newUi = false is UI firmware before v0.25 (13-byte SGET reply, 18..1B unknown; mute = true: no answer at all to them),
 // drumPatterns = 0 is DSP firmware before v0.5. loopMem = false: the memory test of the looper failed (state 0).
 export const cfg = { eq: 1, cabR: 0, pedIn: 0, flags: 0, ch: 0, pedMode: 0, view: 0, nCab: 1, tun: null, trim: 20, cur: 0, dirty: 0, newUi: true, mute: false, loopMem: true, fxAvail: 3, hiss: [50, 9], drumPatterns: 8, drum: { on: 0, pattern: 1, bpm: 100, level: 60 }, live: false, fx: fxEncode(fxDefaults()) };
-export const presetMem = Array.from({ length: 32 }, (_, i) => ({ name: ('P' + i).padEnd(16, ' '), core: [1, 0, 1, 0, 0, 50, 50, 50, 50, 50, 80, 40, 35, 60], rsv: [0, 0], fx: fxEncode(fxDefaults()) }));
+/** Groups of presets, UI firmware v0.31: names, and the group of every slot (127 = free) */
+export const groups = { names: ['My presets', ...Array(15).fill('')], of: Array.from({ length: 96 }, (_, i) => (i < 32 ? 0 : 127)) };
+const hasGroups = () => gdVer[0] > 0 || gdVer[1] >= 31, slots = () => (hasGroups() ? 96 : 32);
+export const presetMem = Array.from({ length: 96 }, (_, i) => ({ name: ('P' + i).padEnd(16, ' '), core: [1, 0, 1, 0, 0, 50, 50, 50, 50, 50, 80, 40, 35, 60], rsv: [0, 0], fx: fxEncode(fxDefaults()) }));
 /** Every command the simulated device received, [cmd, ...data], for tests ("nothing is sent to old firmware"). */
 export const rxLog = [];
 function presetSelect(i) {                                       // preset_to_blk(); cab on/off is global
@@ -83,6 +86,7 @@ function sset(id, v) {
   else if (id === 7) { if (v) cfg.flags |= 16; else cfg.flags &= ~16; }
   else if (id === 8) { if (v > 16) return 1; cfg.ch = v; }
   else if (id === 9) { cfg.view = v ? 2 : 0; cfg.tun = v ? { hz10: 824, conf: 120 } : null; }
+  else if (id === 18 && hasGroups()) { if (v > 1) return 1; if (v) cfg.flags |= 32; else cfg.flags &= ~32; }
   else if (id === 11) { if (v > 40) return 1; cfg.trim = v; }
   else if (id >= 12 && id <= 15) {
     if (!cfg.newUi || !cfg.drumPatterns) return 1;
@@ -123,7 +127,7 @@ function loopReply(st) {
 }
 function fxCmd(cmd, d) {
   const dsp = cfg.drumPatterns > 0;
-  if (cmd === 0x18) return d[0] < 32 || d[0] === FX_LIVE ? reply(0x58, [dsp ? cfg.fxAvail : 0, ...(d[0] === FX_LIVE ? cfg.fx : presetMem[d[0]].fx)]) : reply(0x7f, [cmd]);
+  if (cmd === 0x18) return d[0] < slots() || d[0] === FX_LIVE ? reply(0x58, [dsp ? cfg.fxAvail : 0, ...(d[0] === FX_LIVE ? cfg.fx : presetMem[d[0]].fx)]) : reply(0x7f, [cmd]);
   if (cmd === 0x19) {
     const [b, par, hi, lo] = d, v = (hi << 7) | lo;
     if (!dsp || fxValueProblem(b, par, v)) return reply(0x59, [1]);
@@ -132,7 +136,7 @@ function fxCmd(cmd, d) {
   }
   if (cmd === 0x1a) {
     const i = d[0], rec = [...d.subarray(1)];
-    if (!dsp || i > 31 || rec.length !== FX_RECORD || fxDecode(rec).some((_, b) => rec[6 * b] > 1) || fxProblem(fxDecode(rec))) return reply(0x5a, [1]);
+    if (!dsp || i >= slots() || rec.length !== FX_RECORD || fxDecode(rec).some((_, b) => rec[6 * b] > 1) || fxProblem(fxDecode(rec))) return reply(0x5a, [1]);
     presetMem[i].fx = rec; if (i === cfg.cur) presetSelect(i);
     return reply(0x5a, [0]);
   }
@@ -145,6 +149,12 @@ function gdCfg(cmd, d) {
     return reply(0x56, cfg.newUi ? [...old, m.on, m.pattern, m.bpm >> 7, m.bpm & 127, m.level, cfg.drumPatterns, cfg.fxAvail >= 3 ? 1 : 0, ...cfg.hiss] : old);
   }
   if (cmd === 0x17) { const [id, hi, lo] = d, v = (hi << 7) | lo; return reply(0x57, [sset(id, v)]); }
+  if (cmd === 0x1c && hasGroups()) return d[0] === 127 ? reply(0x5c, [96, 16, ...groups.of]) : reply(0x5c, [d[0], ...ascii(groups.names[d[0]].padEnd(16, ' '))]);
+  if (cmd === 0x1d && hasGroups()) {
+    if (d[0] === 0) { const n = String.fromCharCode(...d.subarray(2)).trimEnd(); if (d[1] > 15 || (!n && groups.of.includes(d[1]))) return reply(0x5d, [1]); groups.names[d[1]] = n; return reply(0x5d, [0]); }
+    if (d[1] > 95 || (d[2] !== 127 && !groups.names[d[2]])) return reply(0x5d, [1]);
+    groups.of[d[1]] = d[2]; return reply(0x5d, [0]);
+  }
   if (cmd === 0x04) { const p = presetMem[d[0]]; return reply(0x44, [...ascii(p.name), ...p.core, p.rsv[0], p.rsv[1]]); }
   if (cmd === 0x12) {
     const i = d[0], body = [...d.subarray(1)];
@@ -152,9 +162,9 @@ function gdCfg(cmd, d) {
     if (i === cfg.cur) presetSelect(i);                          // the firmware reloads the current preset, unsaved changes are gone
     return reply(0x52, [0]);
   }
-  if (cmd === 0x13) { if (d[0] > 31) return reply(0x53, [1]); presetSelect(d[0]); return reply(0x53, [0]); }
+  if (cmd === 0x13) { if (d[0] >= slots()) return reply(0x53, [1]); presetSelect(d[0]); return reply(0x53, [0]); }
   if (cmd === 0x14) return reply(0x54, [0]);
-  if (cmd === 0x15) { if (d[0] > 31) return reply(0x55, [1]); presetCapture(d[0]); return reply(0x55, [0]); }
+  if (cmd === 0x15) { if (d[0] >= slots()) return reply(0x55, [1]); presetCapture(d[0]); return reply(0x55, [0]); }
   if (cmd === 0x11) {
     if (d[0] === 0) { cfg.pedMode = d[2] ? 1 : 0; cfg.dirty = 1; } else if (d[0] !== 1) return reply(0x51, [1]);
     return reply(0x51, [0]);
@@ -208,10 +218,13 @@ export function simAccess() {
 
 /** Demo mode: names, version and some presets for the simulated device. */
 export function simSetup({ version = [0, 25], models = ['Demo Clean', 'Demo Crunch', 'Demo Lead'], irs = ['Demo Cab 1x12', 'Demo Cab 4x12'] } = {}) {
-  gdVer = version; dev.names = models; dev.irs = irs; cfg.nCab = irs.length; cfg.live = true;
+  gdVer = version; dev.names = models; dev.irs = irs; cfg.nCab = irs.length; cfg.live = true; cfg.cur = 0; cfg.flags &= ~32;
+  groups.names = ['My presets', ...(hasGroups() ? ['Song X'] : []), ...Array(hasGroups() ? 14 : 15).fill('')]; groups.of = presetMem.map((_, i) => (i < 32 ? 0 : i < 35 ? 1 : 127));
   const P = [['Clean', 0, 0, 0, [46, 52, 48, 58, 54, 84]], ['Edge of breakup', 1, 0, 0, [44, 48, 56, 60, 52, 80]], ['Crunch', 1, 1, 1, [62, 54, 60, 55, 50, 74]], ['Lead', 2, 1, 1, [72, 50, 66, 58, 56, 72]], ['Tight rhythm', 2, 1, 1, [66, 58, 38, 62, 60, 70]], ['Dark jazz', 0, 0, 0, [40, 60, 50, 34, 40, 82]]];
+  if (hasGroups()) { P[32] = ['Verse', 0, 0, 0, [44, 52, 50, 54, 52, 84]]; P[33] = ['Chorus', 2, 1, 1, [60, 52, 50, 58, 54, 72]]; P[34] = ['Solo', 2, 1, 1, [70, 50, 62, 56, 54, 74]]; }
   presetMem.forEach((p, i) => { const d = P[i]; p.name = (d ? d[0] : '').padEnd(16, ' '); if (d) p.core = [1, d[1], 1, d[2], d[3], ...d[4], 42, 35, 60]; });
   const FX = { 0: [[0, 0, [55, 40, 50]], [2, 0, [25, 45, 40]], [4, 1, [45, 55, 30]]], 1: [[1, 0, [35, 55, 55]], [4, 2, [40, 60, 22]]], 3: [[1, 0, [30, 60, 65]], [3, 1, [420, 35, 28]], [4, 1, [50, 50, 25]]], 4: [[1, 1, [45, 50, 50]]], 5: [[4, 0, [35, 40, 20]]] };
+  if (hasGroups()) Object.assign(FX, { 32: [[2, 0, [25, 45, 40]], [4, 1, [50, 55, 28]]], 33: [[1, 1, [35, 55, 50]]], 34: [[1, 0, [40, 55, 60]], [3, 1, [420, 35, 28]], [4, 1, [50, 50, 25]]] });
   for (const i in FX) { const rec = fxDefaults(); for (const [b, type, p] of FX[i]) rec[b] = { on: true, type, p }; presetMem[i].fx = fxEncode(rec); }
   presetSelect(1);
 }
